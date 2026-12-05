@@ -1,3 +1,4 @@
+import { reservationMailConfig } from './mail-config';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { objects as suppliedObjects, photoVariant } from '../collection';
@@ -40,7 +41,7 @@ export function catalogue(s: Store) {
   });
   const hasInventory = objects.length > 0;
   const { businessName, pickup, terms, privacy, termsVersion, deadlineDays } = s.settings;
-  return { objects: [...objects, ...sourceObjects], hasInventory, settings: { businessName, pickup, terms, privacy, termsVersion, deadlineDays, acceptsReservations: s.settings.requestsEnabled !== false, ready: ready(s) }, local: true };
+  return { objects: [...objects, ...sourceObjects], hasInventory, settings: { businessName, pickup, terms, privacy, termsVersion, deadlineDays, acceptsReservations: s.settings.requestsEnabled !== false, mailEnabled: !!reservationMailConfig(), ready: ready(s) }, local: true };
 }
 export function adminView(s: Store) {
   return { schemaVersion: s.schemaVersion, notifications: s.notifications || [], items: s.items, customers: s.customers, reservations: s.reservations.map(({ tokenHash: _secret, ...r }) => r), emails: s.emails, settings: s.settings, settingsVersion: s.settingsVersion };
@@ -48,12 +49,15 @@ export function adminView(s: Store) {
 function event(r: Reservation, text: string) { r.events.push({ at: now(), text }); r.version++; }
 function queue(s: Store, r: Reservation, kind: Mail['kind'], token?: string) {
   const owner = kind === 'owner';
+  const to = owner ? s.settings.ownerEmail : r.contact.email;
+  const config = reservationMailConfig();
+  const delivery = config && to && s.settings.replyTo ? { from: config.from, replyTo: s.settings.replyTo, nextAttemptAt: 0 } : undefined;
   const subject = kind === 'owner' ? `Nieuwe reservering — ${r.title}` : kind === 'receipt' ? `Betaling ontvangen — ${r.reference}` : kind === 'cancelled' ? `Reservering geannuleerd — ${r.reference}` : kind === 'reminder' ? `Betaaltermijn verstreken — ${r.reference}` : `Je reservering bij ${s.settings.businessName} — ${r.reference}`;
   const bank = r.paymentPending ? 'Je selectie is tijdelijk gereserveerd. De prijs en betaalgegevens worden nog bevestigd. Maak nog niets over. Na volledige betaling en bevestiging door Katrien zijn je objecten verkocht en klaar voor ophaling.' : `Besteltotaal: ${money(r.priceCents)}\nNog te betalen: ${money(Math.max(0, r.priceCents - netPaid(r)))}\nBegunstigde: ${r.bank.beneficiary}\nIBAN: ${r.bank.iban}\nMededeling: ${r.reference}\nBetaal uiterlijk: ${dateTime(r.deadline)}\n\n${r.bank.instructions}`;
   const privateToken = token || Object.values(s.requests).find(request => request.reservationId === r.id && request.token)?.token;
   const privateLink = !owner && privateToken && r.status === 'active' ? `\n\nPrivé-reserveringslink: ${process.env.APP_ORIGIN || 'http://localhost:3000'}/reservation#${privateToken}` : '';
-  const body = `LOKAAL VOORBEELD — NIET VERSTUURD\n\n${subject}\n\n${reservationLines(r).map(line => `${line.title}${line.productNumber ? ` · ${line.productNumber}` : ''} — ${line.pricePending ? 'Prijs te bevestigen' : money(line.priceCents)}`).join('\n')}\nReferentie: ${r.reference}\n\n${owner ? `Klant: ${r.contact.name}\nE-mail: ${r.contact.email}\nTelefoon: ${r.contact.phone || 'Niet opgegeven'}\nVoorkeur: ${r.contact.channel}\nBericht: ${r.message || 'Geen bericht'}\n\n` : `Dag ${r.contact.name},\n\n`}${kind === 'cancelled' ? 'Je reservering is geannuleerd. Maak geen bedrag meer over.' : kind === 'receipt' ? `${netPaid(r) >= r.priceCents ? 'Je betaling is bevestigd. Je objecten staan voor je klaar.\n' : ''}Ontvangen saldo: ${money(netPaid(r))}.\nNog te betalen: ${money(Math.max(0, r.priceCents - netPaid(r)))}.` : bank}\n\nVragen? ${s.settings.replyTo}\n${s.settings.pickup}${privateLink}`;
-  s.emails.unshift({ id: randomUUID(), reservationId: r.id, to: owner ? s.settings.ownerEmail : r.contact.email, subject, body, kind, status: 'preview', createdAt: now() });
+  const body = `${delivery ? '' : 'LOKAAL VOORBEELD — NIET VERSTUURD\n\n'}${subject}\n\n${reservationLines(r).map(line => `${line.title}${line.productNumber ? ` · ${line.productNumber}` : ''} — ${line.pricePending ? 'Prijs te bevestigen' : money(line.priceCents)}`).join('\n')}\nReferentie: ${r.reference}\n\n${owner ? `Klant: ${r.contact.name}\nE-mail: ${r.contact.email}\nTelefoon: ${r.contact.phone || 'Niet opgegeven'}\nVoorkeur: ${r.contact.channel}\nBericht: ${r.message || 'Geen bericht'}\n\n` : `Dag ${r.contact.name},\n\n`}${kind === 'cancelled' ? 'Je reservering is geannuleerd. Maak geen bedrag meer over.' : kind === 'receipt' ? `${netPaid(r) >= r.priceCents ? 'Je betaling is bevestigd. Je objecten staan voor je klaar.\n' : ''}Ontvangen saldo: ${money(netPaid(r))}.\nNog te betalen: ${money(Math.max(0, r.priceCents - netPaid(r)))}.` : bank}\n\nVragen? ${s.settings.replyTo}\n${s.settings.pickup}${privateLink}`;
+  s.emails.unshift({ id: randomUUID(), reservationId: r.id, to, subject, body, kind, status: delivery ? 'queued' : 'preview', ...(delivery ? { delivery } : {}), createdAt: now() });
 }
 function associateCustomer(s: Store, contact: Reservation['contact']) {
   let customer = s.customers.find(c => c.email === contact.email);
@@ -162,9 +166,9 @@ export function command(s: Store, raw: unknown) {
     r.priceCents = r.lines.reduce((sum, line) => sum + line.priceCents, 0); r.pricePending = false; r.paymentPending = false;
     r.bank = { beneficiary: s.settings.beneficiary, iban: s.settings.iban, instructions: s.settings.pickup };
     r.deadline = paymentDeadline(s.settings.deadlineDays); r.reminded = false;
-    event(r, 'Prijs en betaalafspraak bevestigd. De betaaltermijn begint nu. E-mail alleen als lokaal voorbeeld bewaard.');
+    event(r, 'Prijs en betaalafspraak bevestigd. De betaaltermijn begint nu.');
     queue(s, r, 'customer');
-    s.notifications ||= []; s.notifications.unshift({ id: `instructions:${r.id}`, reservationId: r.id, text: `${r.reference}: betaalafspraak klaar. Bezorg de klant de instructies; automatische e-mail is nog niet aangesloten.`, createdAt: now(), read: false });
+    s.notifications ||= []; s.notifications.unshift({ id: `instructions:${r.id}`, reservationId: r.id, text: `${r.reference}: betaalafspraak klaar. Bekijk de verzendstatus van de betaalinstructies in de uitbox.`, createdAt: now(), read: false });
   } else if (c.action === 'read-notification'  || c.action === 'resolve-notification') {
     const notification = s.notifications?.find(n => n.id === c.id);
     if (notification) { notification.read = true; if (c.action === 'resolve-notification') notification.resolved = true; }
@@ -265,7 +269,7 @@ export function command(s: Store, raw: unknown) {
       if (r.version !== c.version) throw new BusinessError('Reservering gewijzigd. Vernieuw eerst.', 409);
       if (c.operation === 'resend') {
         if (r.status !== 'active' || netPaid(r) >= r.priceCents) throw new BusinessError('Alleen onbetaalde actieve bestellingen hebben betaalinstructies.');
-        queue(s, r, 'customer'); event(r, 'Nieuw e-mailvoorbeeld met betaalinstructies gemaakt.');
+        queue(s, r, 'customer'); event(r, 'Nieuwe e-mail met betaalinstructies aangemaakt.');
       } else {
         if (r.status !== 'active') throw new BusinessError('Deze reservering is al afgesloten.');
         if (c.operation === 'cancel') { if (netPaid(r) !== 0) throw new BusinessError('Registreer eerst de terugbetaling voordat je het object vrijgeeft.'); r.status = 'cancelled'; queue(s, r, 'cancelled'); event(r, 'Geannuleerd door eigenaar na bankcontrole.'); }

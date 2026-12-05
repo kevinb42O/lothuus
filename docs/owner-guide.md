@@ -32,7 +32,7 @@ De werkruimte bewaart klanten, bestellingen, betaalafspraken en ontvangen bedrag
 
 Een betaling registreer je nadat je de bankrekening gecontroleerd hebt. Een gedeeltelijke betaling houdt de producten geblokkeerd. Rond een verkoop pas af na volledige betaling en overdracht. Een onbetaalde bestelling met meerdere producten kan vervallen; gedeeltelijk betaalde bestellingen blijven ter controle staan. Bij een late betaling krijg je een melding.
 
-E-mails staan voorlopig als voorbeelden in de uitbox en worden **nog niet verstuurd**. Publieke reserveringsaanvragen staan uit tijdens de inrichting. Schakel ze pas in wanneer de e-maildienst, contact- en bankgegevens en toepasselijke voorwaarden/privacyinformatie klaar zijn.
+In de uitbox zie je of een bericht klaarstaat, door Resend is aangenomen of is mislukt. Berichten die als voorbeeld zijn aangemaakt, blijven voorbeelden. Controleer bij een proefreservatie zowel de klantmail als je eigen melding en test een antwoord op de bevestiging. Schakel publieke aanvragen pas in na de proef en zodra de contact- en bankgegevens en de voorwaarden en privacyinformatie klaar zijn.
 
 ## Bewaren en herstellen
 

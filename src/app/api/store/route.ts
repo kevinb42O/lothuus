@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { tryReservationMail } from '@/lib/backend/mail-delivery';
 import { readJson, requireOwner, sameOrigin } from '@/lib/backend/auth';
 import { cloudMode, serverDatabase, withStore } from '@/lib/backend/cloud';
 import { adminView, command, reviewOverdue, safeError } from '@/lib/backend/service';
@@ -20,6 +21,13 @@ export async function GET(request: NextRequest) {
   catch (e) { const error = safeError(e); return NextResponse.json({ error: error.message }, { status: error.status }); }
 }
 export async function POST(request: NextRequest) {
-  try { sameOrigin(request); const actor = await requireOwner(request); const input = await readJson(request); return NextResponse.json(await withStore(s => { command(s, input); return adminView(s); }, undefined, actor), { headers: { 'Cache-Control': 'no-store' } }); }
+  try {
+    sameOrigin(request);
+    const actor = await requireOwner(request);
+    const input = await readJson(request);
+    const data = await withStore(s => { command(s, input); return adminView(s); }, undefined, actor);
+    if (data.emails.some(mail => mail.status === 'queued')) after(() => tryReservationMail());
+    return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
+  }
   catch (e) { const error = safeError(e); return NextResponse.json({ error: error.message }, { status: error.status }); }
 }
