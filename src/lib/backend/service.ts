@@ -70,7 +70,7 @@ function queue(s: Store, r: Reservation, kind: Mail['kind'], token?: string) {
       : kind === 'reminder'
         ? 'De betaaltermijn is verstreken. Heb je al overgeschreven? Antwoord op deze mail, dan kijk ik het na.\n\nGroetjes,\nKatrien'
         : `${bank}\n\nZodra ik je betaling op mijn rekening zie, mail ik je persoonlijk om de afhaling af te spreken. Je hebt vanaf je volledige betaling maximaal drie maanden om je objecten op te halen.\n\n${s.settings.pickup}\nVragen? Antwoord op deze mail of contacteer me via ${s.settings.replyTo}.\n\nGroetjes,\nKatrien${privateLink}`;
-  const body = `${delivery ? '' : 'LOKAAL VOORBEELD — NIET VERSTUURD\n\n'}${intro}\n\n${owner ? 'Gereserveerde objecten' : 'Dit is jouw vangst'}\n${items}\n\nReferentie: ${r.reference}\n\n${details}`;
+  const body = `${delivery ? '' : 'LOKAAL VOORBEELD — NIET VERSTUURD\n\n'}${intro}\n\n${owner ? 'Gereserveerde objecten' : 'Dit is jouw bestelling'}\n${items}\n\nReferentie: ${r.reference}\n\n${details}`;
   s.emails.unshift({ id: randomUUID(), reservationId: r.id, to, subject, body, kind, status: delivery ? 'queued' : 'preview', ...(delivery ? { delivery } : {}), createdAt: now() });
 }
 function associateCustomer(s: Store, contact: Reservation['contact']) {
