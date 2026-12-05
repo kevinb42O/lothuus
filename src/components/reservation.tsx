@@ -9,7 +9,7 @@ import type { CollectionObject } from '@/lib/collection';
 import { dateTime, money, pickupDateLabel, type OrderLine, type PublicSettings } from '@/lib/backend/types';
 
 export type ReservationResult = { mailQueued?: boolean; pickupDeadline?: string; pricePending?: boolean; paymentPending?: boolean; id: string; reference: string; title: string; lines?: OrderLine[]; priceCents: number; status: string; fulfilment?: string; deadline: string; bank: { beneficiary: string; iban: string; instructions: string }; paidCents: number; token?: string; local: boolean };
-export function ReservationConfirmation({ result: initialResult }: { result: ReservationResult }) {
+export function ReservationConfirmation({ result: initialResult, standalone = false }: { result: ReservationResult; standalone?: boolean }) {
   const [result, setResult] = useState(initialResult);
   const [statusError, setStatusError] = useState('');
   useEffect(() => { setResult(initialResult); }, [initialResult]);
@@ -23,7 +23,7 @@ export function ReservationConfirmation({ result: initialResult }: { result: Res
         const response = await fetch('/api/reservations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation: 'status', token: initialResult.token }), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         const body = await response.json(); if (!response.ok) throw new Error();
         if (!cancelled) { lastLoaded = Date.now(); failures = 0; setResult({ ...body, token: initialResult.token }); setStatusError(''); }
-      } catch { failures++; if (!cancelled) setStatusError('De actuele bestelstatus kan niet worden opgehaald. Controleer je verbinding en open je privélink opnieuw voordat je betaalt.'); }
+      } catch { failures++; if (!cancelled) setStatusError('De actuele bestelstatus kan niet worden opgehaald. Controleer je verbinding en laad deze pagina opnieuw.'); }
       finally { loading = false; }
     };
     const schedule = () => { timer = setTimeout(async () => { await refresh(); if (!cancelled) schedule(); }, Math.min(300000, 60000 * 2 ** failures)); };
@@ -37,18 +37,19 @@ export function ReservationConfirmation({ result: initialResult }: { result: Res
   const paid = !result.pricePending && !result.paymentPending && result.priceCents > 0 && result.paidCents >= result.priceCents;
   const active = result.status === 'active';
   const url = result.token && typeof window !== 'undefined' ? `${window.location.origin}/reservation#${result.token}` : '';
+  const Heading = standalone ? 'h1' : 'h2';
   return <div className="reservation-confirmation">
-    <h2 ref={resultHeading} tabIndex={-1}>{result.status === 'expired' ? 'Je betaalafspraak is vervallen.' : result.status === 'cancelled' ? 'Bestelling geannuleerd.' : result.status === 'completed' ? 'Bedankt voor je aankoop.' : paid ? 'Je betaling is bevestigd.' : 'Voor jou gereserveerd.'}</h2>
+    <Heading ref={resultHeading} tabIndex={-1}>{result.status === 'expired' ? 'Je betaalafspraak is vervallen.' : result.status === 'cancelled' ? 'Bestelling geannuleerd.' : result.status === 'completed' ? 'Bedankt voor je aankoop.' : paid ? 'Je betaling is bevestigd.' : 'Voor jou gereserveerd.'}</Heading>
     <p className="order-reference">{result.reference}</p>
     {result.lines ? <ul className="order-lines">{result.lines.map(line => <li key={line.itemId}>{line.image && <img src={line.image} alt="" width={52} height={60} />}<span>{displayProductTitle(line.title)}{line.productNumber && <small>{line.productNumber}</small>}</span><strong>{line.pricePending ? 'Prijs te bevestigen' : money(line.priceCents)}</strong></li>)}</ul> : <p>{displayProductTitle(result.title)}</p>}
-    <div className="reservation-local">{result.mailQueued ? 'Je bevestiging is klaargezet om te mailen.' : 'Er is geen automatische bevestiging klaargezet.'} {result.paymentPending ? 'Bewaar je privélink.' : 'Bewaar je privélink en de betaalgegevens hieronder.'}</div>
+    {!standalone && <p className="reservation-local">{result.mailQueued && 'Je krijgt ook een bevestiging per e-mail. '}Via je privélink kun je je bestelling later opnieuw bekijken.</p>}
     {statusError && <p className="reservation-error" role="alert">{statusError}</p>}
-    {active && result.paymentPending && <><p>Je selectie is ontvangen en de objecten zijn tijdelijk voor je gereserveerd tot <strong>{dateTime(result.deadline)}</strong>.</p><p>{result.pricePending ? 'Katrien bevestigt nog de prijs en de betaalafspraak.' : 'Katrien zet de betaalafspraak nog klaar.'} Je e-mailadres is bij je reservering opgeslagen. Maak nog niets over.</p><p>Na bevestiging van je betaling zijn de objecten definitief verkocht en klaar voor ophaling.</p></>}
-    {active && !paid && !result.paymentPending && !statusError && <><p>Je objecten zijn tijdelijk voor je gereserveerd tot <strong>{dateTime(result.deadline)}</strong>. Je betaalt buiten de website. Katrien mailt je zodra ze je betaling heeft ontvangen. Vanaf je volledige betaling heb je maximaal drie maanden om je objecten op te halen.</p><dl className="reservation-facts"><div><dt>Totaal</dt><dd>{money(result.priceCents)}</dd></div><div><dt>Nog te betalen</dt><dd>{money(Math.max(0, result.priceCents - result.paidCents))}</dd></div><div><dt>Begunstigde</dt><dd>{result.bank.beneficiary}</dd></div><div><dt>IBAN</dt><dd>{result.bank.iban}</dd></div><div><dt>Mededeling</dt><dd>{result.reference} + je volledige naam</dd></div><div><dt>Betaal uiterlijk</dt><dd>{dateTime(result.deadline)}</dd></div></dl><button className="text-link" onClick={async () => { try { await navigator.clipboard.writeText(`${result.bank.iban}\n${result.reference} + je volledige naam\n${money(Math.max(0, result.priceCents - result.paidCents))}`); setCopied(true); } catch { setCopied(false); } }}>{copied ? 'Betaalgegevens gekopieerd' : 'Kopieer betaalgegevens'}{copied ? <Check size={16} /> : <Copy size={16} />}</button><p>{result.bank.instructions}</p></>}
+    {active && result.paymentPending && <><p>Je selectie is ontvangen en de objecten zijn tijdelijk voor je gereserveerd tot <strong>{dateTime(result.deadline)}</strong>.</p><p>{result.pricePending ? 'Katrien bevestigt nog de prijs en de betaalafspraak.' : 'Katrien bezorgt je nog de betaalgegevens.'} Wacht op haar bericht voordat je betaalt.</p></>}
+    {active && !paid && !result.paymentPending && !statusError && <><p>Betaal binnen de reservatietermijn via overschrijving. Zodra Katrien je volledige betaling heeft ontvangen, mailt ze je om het afhalen af te spreken. Je hebt na betaling maximaal drie maanden om je objecten op te halen.</p><dl className="reservation-facts"><div><dt>Totaal</dt><dd>{money(result.priceCents)}</dd></div><div><dt>Nog te betalen</dt><dd>{money(Math.max(0, result.priceCents - result.paidCents))}</dd></div><div><dt>Begunstigde</dt><dd>{result.bank.beneficiary}</dd></div><div><dt>IBAN</dt><dd>{result.bank.iban}</dd></div><div><dt>Mededeling</dt><dd>{result.reference} + je volledige naam</dd></div><div><dt>Betaal uiterlijk</dt><dd>{dateTime(result.deadline)}</dd></div></dl><button className="text-link" onClick={async () => { try { await navigator.clipboard.writeText(`${result.bank.iban}\n${result.reference} + je volledige naam\n${money(Math.max(0, result.priceCents - result.paidCents))}`); setCopied(true); } catch { setCopied(false); } }}>{copied ? 'Betaalgegevens gekopieerd' : 'Kopieer betaalgegevens'}{copied ? <Check size={16} /> : <Copy size={16} />}</button><p>{result.bank.instructions}</p></>}
     {active && paid && <p>Je objecten staan voor je klaar. {result.fulfilment === 'pickup_arranged' ? 'Het ophalen is afgesproken.' : 'Katrien neemt persoonlijk contact op om het ophalen af te spreken.'} {result.pickupDeadline && <>Haal je objecten uiterlijk op <strong>{pickupDateLabel(result.pickupDeadline)}</strong>.</>}</p>}
     {result.status === 'completed' && <p>Je objecten zijn overgedragen. Veel plezier met je vondsten.</p>}
-    {(result.status === 'cancelled' || result.status === 'expired') && <p>Maak geen bedrag meer over. {result.status === 'expired' && 'De objecten kunnen opnieuw beschikbaar zijn. '}Heb je al overgeschreven? Neem contact op met Katrien zodat ze dit kan nakijken.</p>}
-    {url && <a className="text-link order-private-link" href={url}>Bewaar je privé-bestellink<ArrowUpRight size={16} /></a>}
+    {(result.status === 'cancelled' || result.status === 'expired') && <p>Maak geen bedrag meer over. Heb je al overgeschreven? <a href="mailto:katrien@lothuus.be">Mail Katrien</a> en vermeld je bestelreferentie.</p>}
+    {url && !standalone && <a className="text-link order-private-link" href={url}>Bekijk je bestelling<ArrowUpRight size={16} /></a>}
   </div>;
 }
 
@@ -98,7 +99,6 @@ export function SelectionDialog({ objects, settings, onClose, onRemove, onOpen, 
     {result ? <><ReservationConfirmation result={result} /><button className="primary-button" onClick={onClose}>Verder kijken<ArrowUpRight size={17} /></button></> : <>
       {step === 'details' && <button className="cart-back text-link" onClick={() => { setStep('selection'); setError(''); }}><ArrowLeft size={16} />Terug naar je selectie</button>}
       <h2 ref={heading} tabIndex={-1}>{step === 'selection' ? 'Mijn selectie' : 'Je selectie reserveren'}</h2>
-      <p className="selection-subtitle">{objects.length ? `${objects.length} ${objects.length === 1 ? 'object' : 'objecten'} met een volgend hoofdstuk.` : 'Een mooie vondst begint met een hartje.'}</p>
       {objects.length ? <ul className="saved-list cart-list">{objects.map(object => <li key={object.id}>
         <button className="cart-object" onClick={() => onOpen(object)} disabled={busy || uncertain || !object.image} aria-label={`Bekijk ${displayProductTitle(object.title)}`}>
           {object.image && <img src={object.image} alt="" width={64} height={74} />}<span><strong>{displayProductTitle(object.title)}</strong><small>{object.missing ? 'Niet meer beschikbaar in de collectie' : object.availability === 'reserved' ? 'Gereserveerd · niet bestelbaar' : object.availability === 'sold' ? 'Verkocht · niet bestelbaar' : !object.priceCents ? 'Beschikbaar voor reservering' : 'Beschikbaar'}</small></span>
@@ -114,13 +114,13 @@ export function SelectionDialog({ objects, settings, onClose, onRemove, onOpen, 
         <button className="primary-button" disabled={blocked || !settings || settings.acceptsReservations === false || objects.length > 50} onClick={() => { setQuote({ items: objects.map(object => ({ ...object })), termsVersion: settings!.termsVersion }); setStep('details'); setError(''); }}>Verder naar betalen<ArrowUpRight size={18} /></button>
         {settings?.acceptsReservations === false && <p className="cart-explanation">Nieuwe reserveringen zijn tijdelijk gesloten. Je selectie blijft bewaard.</p>}
         {objects.length > 50 && <p>Je kunt maximaal 50 objecten samen bestellen.</p>}
-        <p className="cart-explanation">Na je selectie ontvang je een mail met de gegevens voor overschrijving en afhaling. Na bevestiging van de betaling staan de objecten klaar in LOTHUUS. <a className="text-link" href="/afhalen" target="_blank" rel="noreferrer">Meer over afhalen <ArrowUpRight size={13} aria-hidden="true" /></a></p>
+        <p className="cart-explanation">Je reserveert hier en betaalt daarna via overschrijving. Je haalt je bestelling op afspraak af bij LOTHUUS. <a className="text-link" href="/afhalen" target="_blank" rel="noreferrer">Meer over afhalen <ArrowUpRight size={13} aria-hidden="true" /></a></p>
         <button className="text-link" onClick={onClose}>Verder kijken<ArrowUpRight size={16} /></button>
       </div>}
       <form hidden={step !== 'details' || uncertain} className="enquiry-form checkout-form" onChange={event => { const f = new FormData(event.currentTarget); onDraft({ name: String(f.get('name') || ''), email: String(f.get('email') || ''), phone: String(f.get('phone') || ''), message: String(f.get('message') || '') }); }} onSubmit={submit}>
         <fieldset disabled={busy}>
           <label>Naam<input defaultValue={draft.name} name="name" required minLength={2} maxLength={120} autoComplete="name" /></label>
-          <label>E-mailadres<span id="checkout-email-help" className="checkout-email-help">Voor de opvolging en betaalinstructies van je reservering.</span><input aria-label="E-mailadres" aria-describedby="checkout-email-help" defaultValue={draft.email} name="email" required type="email" maxLength={180} autoComplete="email" /></label>
+          <label>E-mailadres<span id="checkout-email-help" className="checkout-email-help">Hier sturen we je bevestiging en betaalinformatie naartoe.</span><input aria-label="E-mailadres" aria-describedby="checkout-email-help" defaultValue={draft.email} name="email" required type="email" maxLength={180} autoComplete="email" /></label>
           <details className="checkout-optional"><summary>Iets toevoegen? (optioneel)</summary><label>Telefoon <span>(optioneel)</span><input defaultValue={draft.phone} name="phone" type="tel" maxLength={40} autoComplete="tel" /></label>
           <label>Bericht <span>(optioneel)</span><textarea defaultValue={draft.message} name="message" rows={3} maxLength={3000} /></label></details>
           <div className="reservation-honeypot" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" defaultValue="" /></label></div>
@@ -128,7 +128,6 @@ export function SelectionDialog({ objects, settings, onClose, onRemove, onOpen, 
           <p className="cart-explanation">{settings?.pickup}</p>
           <LegalLinks newTab />
           <label className="reservation-checkbox"><input name="accepted" type="checkbox" required /><span>Ik wil deze selectie laten reserveren.</span></label>
-          <p className="cart-explanation">{settings?.mailEnabled ? 'Je ontvangt een bevestiging per e-mail.' : 'Bij deze aanvraag volgt geen automatische e-mail.'} Bewaar na het afronden je privélink.</p>
           {changed && <p className="reservation-error" role="alert">Je selectie of de bestelafspraken zijn gewijzigd. Ga terug naar je selectie en bekijk de actuele gegevens.</p>}
           <button className="primary-button" disabled={busy || changed || !settings || settings.acceptsReservations === false}>{busy ? 'Je selectie reserveren…' : 'Laat mijn selectie reserveren'}<ArrowUpRight size={17} /></button>
         </fieldset>

@@ -7,8 +7,8 @@ import Image from 'next/image';
 import { motion } from 'motion/react';
 import { usePhotoSwipe } from './use-photo-swipe';
 import { DoorwayHero } from './doorway-hero';
-import { ArrowUpRight, Heart, Download, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties } from 'react';
+import { ArrowUpRight, Heart, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { retryPhotoViaServer } from '@/lib/photo-fallback';
 import { objects as suppliedObjects, categories, categoryLabel, photoVariant, type Category, type CollectionObject } from '@/lib/collection';
 import { Mosaic } from './mosaic';
@@ -178,14 +178,13 @@ export function Lothuus() {
   const [objects, setObjects] = useState<CollectionObject[]>(suppliedObjects);
   const [saved, setSaved] = useState<string[]>([]);
   const [publicSettings, setPublicSettings] = useState<PublicSettings | null>(null);
-  const [isSuppliedCollection, setIsSuppliedCollection] = useState(true);
   const catalogueRequest = useRef(0), cataloguePending = useRef(false), catalogueLoaded = useRef(0);
   const catalogueTag = useRef<string | undefined>(undefined);
   const catalogueObjects = useRef(suppliedObjects);
   const refreshCatalogue = useCallback(async () => {
     if (cataloguePending.current) return; cataloguePending.current = true;
     const request = ++catalogueRequest.current;
-    try { const result = await requestCatalogue(catalogueTag.current); if (request !== catalogueRequest.current) return; catalogueLoaded.current = Date.now(); if (!result.data) return; const data = result.data; catalogueTag.current = result.tag; catalogueObjects.current = data.objects; setObjects(current => { const next = data.objects; return JSON.stringify(current) === JSON.stringify(next) ? current : next; }); setSaved(current => { const next = reconcileSelection(current, data.objects); return next.every((id, index) => id === current[index]) && next.length === current.length ? current : next; }); setIsSuppliedCollection(!data.hasInventory); setPublicSettings(data.settings); }
+    try { const result = await requestCatalogue(catalogueTag.current); if (request !== catalogueRequest.current) return; catalogueLoaded.current = Date.now(); if (!result.data) return; const data = result.data; catalogueTag.current = result.tag; catalogueObjects.current = data.objects; setObjects(current => { const next = data.objects; return JSON.stringify(current) === JSON.stringify(next) ? current : next; }); setSaved(current => { const next = reconcileSelection(current, data.objects); return next.every((id, index) => id === current[index]) && next.length === current.length ? current : next; }); setPublicSettings(data.settings); }
     catch { if (request === catalogueRequest.current) { catalogueTag.current = undefined; setPublicSettings(null); } }
     finally { cataloguePending.current = false; }
   }, []);
@@ -210,12 +209,9 @@ export function Lothuus() {
   const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft>({ name: '', email: '', phone: '', message: '' });
   const checkoutAttempt = useRef<CheckoutAttempt | null>(null);
   const [storageReady, setStorageReady] = useState(false);
-  const [downloaded, setDownloaded] = useState(false);
-  const downloadUrl = useRef<string | null>(null);
   useEffect(() => {
     try { const info = JSON.parse(localStorage.getItem('lothuus-selection-info') || '{}'); snapshots.current = info && typeof info === 'object' && !Array.isArray(info) ? info : {}; const ids: unknown = JSON.parse(localStorage.getItem('lothuus-selection') || '[]'); if (Array.isArray(ids)) setSaved([...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length < 128))].slice(0, 500)); } catch { /* Private browsing still supports an in-memory selection. */ }
     setStorageReady(true);
-    return () => { if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current); };
   }, []);
   useEffect(() => { const sync = (event: StorageEvent) => { if (event.key !== 'lothuus-selection') return; try { const info = JSON.parse(localStorage.getItem('lothuus-selection-info') || '{}'); if (info && typeof info === 'object' && !Array.isArray(info)) snapshots.current = info; const ids: unknown = JSON.parse(event.newValue || '[]'); if (Array.isArray(ids)) setSaved(reconcileSelection([...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length < 128))].slice(0, 500), objects)); } catch {} }; window.addEventListener('storage', sync); return () => window.removeEventListener('storage', sync); }, [objects]);
   useEffect(() => { if (storageReady) { try { for (const object of objects) if (saved.includes(object.id)) snapshots.current[object.id] = { title: displayProductTitle(object.title), image: object.image }; localStorage.setItem('lothuus-selection-info', JSON.stringify(Object.fromEntries(saved.map(id => [id, snapshots.current[id]])))); localStorage.setItem('lothuus-selection', JSON.stringify(saved)); } catch { /* Selection remains usable without storage. */ } } }, [saved, storageReady, objects]);
@@ -238,17 +234,9 @@ export function Lothuus() {
     window.addEventListener('online', refresh); window.addEventListener('focus', refresh);
     return () => { window.removeEventListener('online', refresh); window.removeEventListener('focus', refresh); };
   }, [saved, storageReady]);
-  function toggleSaved(id: string) { void trackHeart(id, !saved.includes(id), saved); setFeedback(saved.includes(id) ? 'Verwijderd uit je selectie' : 'Toegevoegd aan je selectie'); setSaved(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]); setDownloaded(false); }
+  function toggleSaved(id: string) { void trackHeart(id, !saved.includes(id), saved); setFeedback(saved.includes(id) ? 'Verwijderd uit je selectie' : 'Toegevoegd aan je selectie'); setSaved(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]); }
   useEffect(() => { if (!feedback) return; const timer = setTimeout(() => setFeedback(''), 4500); return () => clearTimeout(timer); }, [feedback]);
   function openSelection() { setDetail(null); setPanel('selection'); setFeedback(''); }
-  function prepareEnquiry(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const text = `LOTHUUS — Informatieaanvraag\n\nNaam: ${data.get('name')}\nE-mail: ${data.get('email')}\n\n${data.get('message') || ''}\n\nMijn selectie:\n${selected.map(object => `— ${displayProductTitle(object.title)} (${object.date})\n  ${object.source}`).join('\n')}\n\nDit document is lokaal voorbereid. Er is nog niets verstuurd.\n`;
-    if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
-    downloadUrl.current = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = downloadUrl.current; link.download = 'lothuus-informatieaanvraag.txt'; link.click(); setDownloaded(true);
-  }
   return <>
     <a href="#collectie" className="skip-link">Naar de collectie</a>
     <main>
@@ -286,9 +274,14 @@ export function Lothuus() {
     <div className={`selection-feedback ${feedback ? 'is-visible' : ''}`} role="status" aria-live="polite">{feedback && <><Heart size={16} fill="currentColor" /><span>{feedback}</span><button onClick={openSelection}>Bekijk selectie<ArrowUpRight size={15} /></button></>}</div>
     {currentDetail && <Detail key={`${currentDetail.id}:${currentDetail.image}`} object={currentDetail} saved={saved.includes(currentDetail.id)} onSave={() => toggleSaved(currentDetail.id)} onClose={() => setDetail(null)} onSelection={openSelection} count={saved.length} />}
     {panel === 'selection' && <SelectionDialog objects={selected} settings={publicSettings} draft={checkoutDraft} onDraft={setCheckoutDraft} attempt={checkoutAttempt} onClose={() => setPanel(null)} onRemove={toggleSaved} onOpen={object => { setPanel(null); setDetail(object); }} onRefresh={() => { void refreshCatalogue(); }} onOrdered={ids => { setCheckoutDraft({ name: '', email: '', phone: '', message: '' }); setSaved(current => removeOrderedSelection(current, ids, catalogueObjects.current)); void refreshCatalogue(); }} />}
-    {panel === 'how' && <Dialog title="Een levend archief" onClose={() => setPanel(null)} className="info-dialog"><h2>Volg je<br /><em>nieuwsgierigheid.</em></h2><div className="how-step"><ArrowUpRight size={23} strokeWidth={1.2} /><div><h3>Geef een object de ruimte</h3><p>Beweeg over een foto. Het object groeit en de andere foto’s schuiven vloeiend eromheen. Op je telefoon tik je direct voor alle details.</p></div></div><div className="how-step"><Plus size={23} strokeWidth={1.2} /><div><h3>Ontdek wat erachter zit</h3><p>Klik of tik op een object. Bekijk alle foto’s en details en bewaar je favorieten. Met Tab en de pijltjestoetsen kun je de collectie ook verkennen.</p></div></div><div className="how-step"><Heart size={22} strokeWidth={1.2} /><div><h3>Neem je selectie mee</h3><p>Tik op het hartje bij je vondsten. Je selectie blijft bewaard in deze browser. Bestel beschikbare objecten samen en betaal buiten de website.</p></div></div><p className="archive-disclosure">{isSuppliedCollection ? `Dit zijn ${objects.length} objecten uit de eigen LOTHUUS-collectie, gefotografeerd door LOTHUUS. Productinformatie en prijzen worden nog aangevuld. Je vindt alle aangeleverde foto’s in het detailvenster van elk object.` : "Je kunt beschikbare objecten samen bestellen vanuit je selectie. Betalen gebeurt handmatig via overschrijving."} De huisfoto’s komen uit het aangeleverde LOTHUUS-archief en zijn digitaal opgefrist.</p><button className="primary-button" onClick={() => setPanel(null)}>Ik ga op ontdekking <ArrowUpRight size={18} /></button></Dialog>}
-    {panel === 'contact' && <Dialog title="Contact voorbereiden" onClose={() => setPanel(null)} className="selection-dialog"><h2>Een verhaal begint<br /><em>met een gesprek.</em></h2>
-      <form className="enquiry-form" onSubmit={prepareEnquiry}><p>Bereid je bericht voor. Je downloadt een tekstbestand met je gegevens en selectie; er wordt niets automatisch verstuurd.</p><label>Naam<input name="name" autoComplete="name" required placeholder="Je naam" maxLength={120} /></label><label>E-mailadres<input name="email" type="email" autoComplete="email" required placeholder="jij@voorbeeld.be" maxLength={180} /></label><label>Je bericht <span>(optioneel)</span><textarea name="message" rows={3} maxLength={3000} placeholder="Wat zou je graag willen weten?" /></label><button className="primary-button" type="submit">Download je informatieaanvraag <Download size={17} /></button><p className="download-status" role="status">{downloaded ? 'Je aanvraag is gedownload. Er is nog niets verstuurd.' : 'Je gegevens blijven op je eigen apparaat.'}</p></form>
+    {panel === 'how' && <Dialog title="Een levend archief" onClose={() => setPanel(null)} className="info-dialog"><h2>Volg je<br /><em>nieuwsgierigheid.</em></h2><div className="how-step"><ArrowUpRight size={23} strokeWidth={1.2} /><div><h3>Geef een object de ruimte</h3><p>Beweeg over een foto. Het object groeit en de andere foto’s schuiven vloeiend eromheen. Op je telefoon tik je direct voor alle details.</p></div></div><div className="how-step"><Plus size={23} strokeWidth={1.2} /><div><h3>Ontdek wat erachter zit</h3><p>Klik of tik op een object. Bekijk alle foto’s en details en bewaar je favorieten. Met Tab en de pijltjestoetsen kun je de collectie ook verkennen.</p></div></div><div className="how-step"><Heart size={22} strokeWidth={1.2} /><div><h3>Neem je selectie mee</h3><p>Tik op het hartje bij je vondsten. Je selectie blijft bewaard in deze browser. Bestel beschikbare objecten samen en betaal buiten de website.</p></div></div><button className="primary-button" onClick={() => setPanel(null)}>Ik ga op ontdekking <ArrowUpRight size={18} /></button></Dialog>}
+    {panel === 'contact' && <Dialog title="Contact met Katrien" onClose={() => setPanel(null)} className="info-dialog">
+      <h2>Contact</h2>
+      <p>Een vraag over een object, je bestelling of een bezoek aan LOTHUUS? Mail of bel Katrien.</p>
+      <div className="contact-links">
+        <a className="text-link" href="mailto:katrien@lothuus.be">katrien@lothuus.be <ArrowUpRight size={16} aria-hidden="true" /></a>
+        <a className="text-link" href="tel:+32475478989">0475 / 47 89 89 <ArrowUpRight size={16} aria-hidden="true" /></a>
+      </div>
     </Dialog>}
   </>;
 }

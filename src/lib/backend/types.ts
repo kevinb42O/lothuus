@@ -32,6 +32,8 @@ const belgianDate = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
+export const belgianCalendarDate = (date: Date) => belgianDate.format(date);
+
 export const pickupDateLabel = (date: string) => new Intl.DateTimeFormat('nl-BE', {
   dateStyle: 'long', timeZone: 'UTC',
 }).format(new Date(date));
@@ -43,7 +45,7 @@ export function pickupDeadline(r: Pick<Reservation, 'source' | 'status' | 'price
   for (const payment of r.payments.toSorted((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
     const previous = balance;
     balance += payment.type === 'receipt' ? payment.amountCents : -payment.amountCents;
-    if (previous < r.priceCents && balance >= r.priceCents) paidOn = belgianDate.format(new Date(payment.date));
+    if (previous < r.priceCents && balance >= r.priceCents) paidOn = belgianCalendarDate(new Date(payment.date));
   }
   if (!paidOn) return undefined;
   const [year, month, day] = paidOn.split('-').map(Number);

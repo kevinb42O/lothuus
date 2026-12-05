@@ -177,8 +177,6 @@ em { font-family: var(--font-editorial), serif; font-weight: 400; }
 .how-step > svg { flex-shrink: 0; margin-top: 2px; }
 .how-step h3 { font-size: 13px; font-weight: 500; margin: 0 0 8px; }
 .how-step p { font-size: 11px; line-height: 1.85; color: var(--muted); margin: 0; }
-.archive-disclosure { font-size: 9px; line-height: 1.8; padding: 18px 0; color: var(--muted); }
-.selection-subtitle { color: var(--muted); font-size: 12px; }
 .saved-list { padding: 0; list-style: none; margin: 22px 0; }
 .saved-list li { display: flex; align-items: center; gap: 18px; border-top: 1px solid var(--line); padding: 12px 0; }
 .saved-list li > img { background: var(--tile); object-fit: contain; padding: 8px; mix-blend-mode: multiply; }
@@ -195,7 +193,7 @@ em { font-family: var(--font-editorial), serif; font-weight: 400; }
 .enquiry-form input, .enquiry-form textarea { width: 100%; display: block; border: 1px solid var(--field-border); border-radius: 0; background: transparent; color: var(--ink); padding: 12px; margin-top: 8px; font-size: 12px; }
 .enquiry-form input::placeholder, .enquiry-form textarea::placeholder { color: var(--muted); opacity: 1; }
 .enquiry-form textarea { resize: vertical; }
-.enquiry-form .download-status { font-size: 9px; text-align: center; margin: 12px 0 0; }
+.contact-links { display: flex; flex-wrap: wrap; gap: 16px 24px; margin-top: 24px; }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @media (min-width: 1700px) { body { border-left: 1px solid var(--line); border-right: 1px solid var(--line); max-width: 1680px; margin: auto; } }
@@ -320,7 +318,7 @@ em { font-family: var(--font-editorial), serif; font-weight: 400; }
 .enquiry-form .reservation-checkbox input { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; accent-color: var(--saved); }
 .reservation-honeypot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .reservation-error { color: #a3224c; background: #fbe8ee; padding: 12px; }
-.reservation-confirmation h2 { font-size: clamp(28px, 4vw, 42px); line-height: 1.2; letter-spacing: -.035em; }
+.reservation-confirmation :is(h1, h2) { font-size: clamp(28px, 4vw, 42px); line-height: 1.2; letter-spacing: -.035em; }
 .reservation-confirmation > p { line-height: 1.9; font-size: 13px; }
 .reservation-facts { border-top: 1px solid var(--line); margin: 25px 0; }
 .reservation-facts > div { padding: 14px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 15px; font-size: 12px; }
@@ -328,7 +326,7 @@ em { font-family: var(--font-editorial), serif; font-weight: 400; }
 .reservation-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .reservation-page { max-width: 650px; padding: 50px 25px 80px; }
 .reservation-page > .wordmark { margin-bottom: 70px; }
-.reservation-page h1 { font-size: 42px; }
+.reservation-page > h1 { font-size: clamp(28px, 4vw, 42px); }
 .catalogue-notice { padding: 18px 0; font-size: 12px; line-height: 1.8; }
 .catalogue-empty { padding: 45px 0; font-size: 15px; }
 .detail-photo-strip { display: flex; gap: 8px; margin: 18px 0; flex-wrap: wrap; scrollbar-width: none; }
@@ -390,7 +388,6 @@ button.primary-button:disabled { opacity: .5; cursor: not-allowed; }
 .selection-feedback button { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: underline; text-underline-offset: 4px; min-height: 32px; }
 .cart-dialog h2 { font-size: clamp(32px, 6vw, 44px); margin-bottom: 14px; }
 .cart-dialog h2:focus { outline: none; }
-.cart-dialog .selection-subtitle { line-height: 1.7; }
 .cart-list li { gap: 12px; }
 .cart-object { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; padding: 0; text-align: left; }
 .cart-object img { object-fit: cover; flex-shrink: 0; background: var(--tile); }
@@ -437,7 +434,7 @@ button.primary-button:disabled { opacity: .5; cursor: not-allowed; }
   .selection-feedback.is-visible { gap: 8px; padding: 10px 12px; font-size: 11px; flex-wrap: wrap; }
 }
 
-.reservation-confirmation h2:focus { outline: none; }
+.reservation-confirmation :is(h1, h2):focus { outline: none; }
 
 .checkout-email-help { display: block; font-size: 12px; line-height: 1.6; margin: 7px 0 10px; color: var(--muted); }
 
