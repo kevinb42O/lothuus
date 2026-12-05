@@ -16,13 +16,15 @@ import { captureWall, CollectionWall, type CapturedWall } from './collection-wal
 import { useVisibleMosaicPhotos } from './use-visible-mosaic-photos';
 import { needsNativeGrid } from './house-device';
 import { NativeMosaic } from './native-mosaic';
+import { PickupCard, pickupPlacement } from './pickup-card';
 import { settlePhotoPreparation } from '@/lib/mosaic-photo-source';
 
 type Props = { objects: CollectionObject[]; filterKey: string; focused: boolean; onOpen: (object: CollectionObject) => void; saved: string[]; onToggle: (id: string) => void };
 
 function TileFrame(props: HTMLMotionProps<'div'>) {
   const present = useIsPresent();
-  return <motion.div {...props} data-present={present} inert={!present} aria-hidden={!present || undefined} />;
+  return <motion.div {...props} data-present={present} inert={!present} aria-hidden={!present || undefined}
+    transformTemplate={(_, transform) => `${transform === 'none' ? '' : transform} translateY(var(--elastic-shift, 0px))`} />;
 }
 
 export function Mosaic(props:Props){
@@ -64,7 +66,10 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
   const cell = Math.max(0, (width - gap * (columns - 1)) / columns);
   const idsKey = objects.map(object => object.id).join(',');
   const ids = useMemo(() => idsKey ? idsKey.split(',') : [], [idsKey]);
-  const layout = useMemo(() => collectionLayout(ids, columns, active, cell, gap), [ids, columns, active, cell, gap]);
+  const pickup = useMemo(() => pickupPlacement(objects.length, columns, cell, presentation.focused),
+    [objects.length, columns, cell, presentation.focused]);
+  const layout = useMemo(() => collectionLayout(ids, columns, active, cell, gap, pickup ?? undefined),
+    [ids, columns, active, cell, gap, pickup]);
   const visiblePhotos=useVisibleMosaicPhotos(container,`${width}:${presentation.revision}:${idsKey}`);
   const clearPending = useCallback(() => {
     generation.current++;
@@ -117,7 +122,8 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
     const nextColumns = collectionColumns(width, focused);
     const nextGap = focused ? width > 500 ? 14 : 10 : width > 500 ? 10 : 7;
     const nextCell = (width - nextGap * (nextColumns - 1)) / nextColumns;
-    const nextLayout = collectionLayout(requestedObjects.map(object => object.id), nextColumns, null, nextCell, nextGap);
+    const nextLayout = collectionLayout(requestedObjects.map(object => object.id), nextColumns, null, nextCell, nextGap,
+      pickupPlacement(requestedObjects.length, nextColumns, nextCell, focused) ?? undefined);
     async function prepare() {
       const grid = container.current;
       if (!grid) return;
@@ -233,14 +239,13 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) settle(); }}
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); settle(); } }}>
       <AnimatePresence initial={false}>
-      {width > 0 && objects.map((object, index) => {
+      {width > 0 && objects.flatMap((object, index) => {
         const position = layout.cells[index];
         const expanded = position.expanded;
         const photoVisible=expanded||visiblePhotos.has(object.id);
         const arriving = presentation.arriving.has(object.id);
-        return <TileFrame key={presentation.keys[object.id]} className={`object-tile ${expanded ? 'is-expanded' : ''}`} data-photo-visible={photoVisible} data-id={object.id} data-tile-key={presentation.keys[object.id]} data-row={position.row} data-column={position.column} data-span={position.span}
+        const tile = <TileFrame key={presentation.keys[object.id]} className={`object-tile ${expanded ? 'is-expanded' : ''}`} data-photo-visible={photoVisible} data-id={object.id} data-tile-key={presentation.keys[object.id]} data-row={position.row} data-column={position.column} data-span={position.span}
           style={{ '--elastic-shift': `var(--elastic-${position.column}, 0px)` } as CSSProperties}
-          transformTemplate={(_, transform) => `${transform === 'none' ? '' : transform} translateY(var(--elastic-shift, 0px))`}
           initial={arriving && !reduced ? { x: position.x, y: position.y + 18, width: position.width, height: position.height, opacity: 0 } : false}
           animate={{ x: position.x, y: position.y, width: position.width, height: position.height, opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: reduced ? 0 : .16 } }}
@@ -275,6 +280,18 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
             onPointerDown={() => { clearIntent(); clearPending(); candidate.current = null; }}
             onClick={() => onToggle(object.id)} />
         </TileFrame>;
+        if (!pickup || index !== pickup.row * columns || layout.insertionY === undefined) return [tile];
+        return [
+          <TileFrame key="pickup-card" className="mosaic-pickup" initial={false}
+            style={{
+              width: pickup.span * (cell + gap) - gap,
+              height: pickup.height,
+              '--elastic-shift': `var(--elastic-${Math.floor(pickup.span / 2)}, 0px)`,
+            } as CSSProperties}
+            animate={{ y: layout.insertionY }}
+            transition={changing ? filterMovement : movement}><PickupCard /></TileFrame>,
+          tile,
+        ];
       })}
       </AnimatePresence>
       {wall && <CollectionWall key={wall.revision} ref={wallElement} wall={wall.frame} direction={wall.direction}

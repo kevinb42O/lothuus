@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
 import { setupDom } from '../test/dom';
+import { pickupCollectionHash } from '@/lib/collection';
 import { DoorwayHero } from './doorway-hero';
 
-async function mount(reduced = false) {
+async function mount(reduced = false, hash = '') {
   const ui = setupDom();
   const w = ui.dom.window;
+  if (hash) w.history.replaceState(null, '', hash);
   w.scrollTo = () => {};
   w.HTMLMediaElement.prototype.load = () => {};
   w.HTMLMediaElement.prototype.pause = () => {};
@@ -45,6 +47,17 @@ test('reduced motion reaches the collection without requesting a video', async (
   const ui = await mount(true);
   try {
     assert.ok(ui.container.querySelector('.house-entry-arrived'));
+    assert.equal(ui.container.querySelector('video')!.getAttribute('src'), null);
+    assert.equal((ui.container.querySelector('.house-entry-world') as HTMLElement).inert, false);
+  } finally { await ui.close(); }
+});
+
+
+test('returning to the pickup card skips the entrance even with motion enabled', async () => {
+  const ui = await mount(false, pickupCollectionHash);
+  try {
+    assert.ok(ui.container.querySelector('.house-entry-arrived'));
+    assert.equal(ui.container.querySelector('.house-entry-loader'), null);
     assert.equal(ui.container.querySelector('video')!.getAttribute('src'), null);
     assert.equal((ui.container.querySelector('.house-entry-world') as HTMLElement).inert, false);
   } finally { await ui.close(); }

@@ -7,6 +7,7 @@ import { categoryLabel, type CollectionObject } from '@/lib/collection';
 import { collectionColumns } from '@/lib/filter-transition';
 import { HeartButton } from './heart-button';
 import { useVisibleMosaicPhotos } from './use-visible-mosaic-photos';
+import { PickupCard, pickupPlacement } from './pickup-card';
 
 type Props={objects:CollectionObject[];filterKey:string;focused:boolean;saved:string[];onToggle:(id:string)=>void;onOpen:(object:CollectionObject)=>void};
 
@@ -17,6 +18,7 @@ export function NativeMosaic({objects,filterKey,focused,saved,onToggle,onOpen}:P
   const columns=collectionColumns(width,focused);
   const gap=focused?(width>500?14:10):(width>500?10:7);
   const cell=Math.max(1,(width-(columns-1)*gap)/columns);
+  const pickup=pickupPlacement(objects.length,columns,width > 0 ? cell : 0,focused);
   const visible=useVisibleMosaicPhotos(grid,`${width}:${filterKey}:${objects.map(object=>object.id).join(',')}`);
   useEffect(()=>{
     const element=grid.current;if(!element)return;
@@ -26,7 +28,8 @@ export function NativeMosaic({objects,filterKey,focused,saved,onToggle,onOpen}:P
   return <div className="mosaic-wrap">
     <div ref={grid} className="mosaic-native" data-filter={filterKey} data-focused={focused} aria-label="Objectencollectie"
       style={{gridTemplateColumns:`repeat(${columns}, minmax(0, 1fr))`,gap}}>
-      {objects.map((object,index)=><div key={object.id} className="object-tile" data-id={object.id} data-present="true" data-column={index%columns} data-row={Math.floor(index/columns)}>
+      {objects.flatMap((object,index)=>{
+        const tile=<div key={object.id} className="object-tile" data-id={object.id} data-present="true" data-column={index%columns} data-row={Math.floor(index/columns)}>
         <button className="object-button" data-object={object.id}
           aria-label={`${displayProductTitle(object.title)}, ${categoryLabel(object.category)}. ${object.availability==='reserved'?'Gereserveerd. ':object.availability==='sold'?'Verkocht. ':''}Bekijk het object`}
           onClick={()=>onOpen(object)}
@@ -42,7 +45,10 @@ export function NativeMosaic({objects,filterKey,focused,saved,onToggle,onOpen}:P
         </button>
         <HeartButton className={`grid-heart ${saved.includes(object.id)?'saved-marker':''}`} selected={saved.includes(object.id)} size={22}
           aria-label={`${saved.includes(object.id)?'Verwijder':'Bewaar'} ${displayProductTitle(object.title)} ${saved.includes(object.id)?'uit':'in'} je selectie`} onClick={()=>onToggle(object.id)}/>
-      </div>)}
+        </div>;
+        if (!pickup || index !== pickup.row * columns) return [tile];
+        return [<div key="pickup-card" className="mosaic-pickup" style={{ gridColumn: `span ${pickup.span}`, height: pickup.height }}><PickupCard /></div>, tile];
+      })}
     </div>
     <p className="sr-only" aria-live="polite">{objects.length} objecten in de collectie.</p>
   </div>;

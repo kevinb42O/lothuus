@@ -42,3 +42,24 @@ test('empty collections, removed selections, invalid ratios and extreme anchors 
   assert.equal(cells[1].column, 1); assert.equal(cells[1].row, 0);
   assert.equal(cells[1].width, cells[1].height - captionHeight);
 });
+
+test('products fill the row beside the pickup card and avoid it when a portrait opens', () => {
+  const ids = Array.from({ length: 60 }, (_, i) => String(i));
+  const card = { row: 8, span: 3, height: 184 };
+  const rest = collectionLayout(ids, 6, null, 140, 10, card);
+  assert.equal(rest.insertionY, 8 * 150);
+  assert.equal(rest.cells[48].y, rest.insertionY);
+  assert.equal(rest.cells[48].column, card.span);
+
+  for (const index of [42, 48, 54]) {
+    const { cells, insertionY, height } = collectionLayout(ids, 6,
+      { id: ids[index], column: 0, row: Math.floor(index / 6), aspectRatio: .65 }, 140, 10, card);
+    assert.ok(insertionY !== undefined);
+    for (const tile of cells) {
+      if (tile.column < card.span) {
+        assert.ok(tile.y + tile.height <= insertionY - 10 + .001 || tile.y >= insertionY + card.height + 10 - .001);
+      }
+      assert.ok(tile.y + tile.height <= height);
+    }
+  }
+});

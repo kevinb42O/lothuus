@@ -20,3 +20,5 @@ export function photoVariant(src: string, size: 'thumb' | 'grid' | 'detail') {
     ? src.replace(/([?&])size=(?:thumb|grid|detail)(?=&|$)/, `$1size=${size}`)
     : src;
 }
+
+export const pickupCollectionHash = "#afhalen-in-collectie";

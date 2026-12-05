@@ -1,10 +1,11 @@
 'use client';
 
 import { ArrowDown, Pause, Play, RotateCcw } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { entryEase, houseEntryFraming, houseEntryTiming, HOUSE_ENTRY_DURATION, sampleHouseEntry } from './house-entry';
 import { HouseEntryWordmark } from './house-entry-wordmark';
 import { createEntryPhotoWall, entryPhotoWallKey, type EntryPhotoWall } from './house-entry-wall';
+import { pickupCollectionHash } from '@/lib/collection';
 import { ENTRY_VIDEO_SIZE, entryVideoProjection, entryVideoSource } from '@/lib/entry-video';
 
 /** A recorded camera take; the transparent doorway exposes the current live collection. */
@@ -15,7 +16,7 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
   const sourceSize = useRef(ENTRY_VIDEO_SIZE.desktop as { width: number; height: number });
   const viewport = useRef({ width: 1440, height: 900 });
   const finished = useRef(false), userPaused = useRef(false);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'skipped'>('loading');
   const [paused, setPaused] = useState(false), [arrived, setArrived] = useState(false);
   const [loadProgress, setLoadProgress] = useState(.04), [attempt, setAttempt] = useState(0);
 
@@ -64,8 +65,15 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
     setArrived(true); setPaused(false);
   }, [paint]);
 
+  useLayoutEffect(() => {
+    if (window.location.hash === pickupCollectionHash) {
+      setStatus('skipped');
+      finish();
+    }
+  }, [finish]);
+
   useEffect(() => {
-    if (arrived) return;
+    if (finished.current || arrived) return;
     const collection = world.current!;
     let cancelled = false, revision = 0, queued = 0, key = '';
     const rebuild = async () => {
@@ -187,7 +195,7 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
   }
 
   return <div ref={root} className={`house-entry-experience house-entry-video house-entry-pinned house-entry-auto${arrived ? ' house-entry-arrived' : ''}`}>
-    <div className={`house-entry-loader ${status === 'ready' || arrived ? 'is-complete' : ''}`} aria-hidden={status === 'ready' || arrived} inert={status === 'ready' || arrived}>
+    {status !== 'skipped' && <div className={`house-entry-loader ${status === 'ready' || arrived ? 'is-complete' : ''}`} aria-hidden={status === 'ready' || arrived} inert={status === 'ready' || arrived}>
       <HouseEntryWordmark />
       <div className="house-entry-loader-identity">
         <span className="house-entry-logo-space" aria-hidden="true" />
@@ -197,7 +205,7 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
         {status === 'error' && <div className="house-entry-loader-error"><p>De introductie kon niet worden geladen.</p><button onClick={() => setAttempt(value => value + 1)}>Probeer opnieuw <RotateCcw size={14} /></button></div>}
       </div>
       <a className="house-entry-loader-skip" href="#collectie">Naar de collectie <ArrowDown size={13} /></a>
-    </div>
+    </div>}
     <div className="house-entry-track"><section ref={stage} className={`house-entry-stage ${status === 'ready' ? 'is-ready' : ''}`} aria-label="Welkom bij LOTHUUS Vintage — een reis door de voordeur" inert={arrived}>
       <div ref={photoWall} className="house-entry-photo-wall" aria-hidden="true" />
       <video ref={video} className="house-entry-movie" muted playsInline preload="auto" disablePictureInPicture aria-hidden="true" />

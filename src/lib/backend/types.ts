@@ -28,6 +28,28 @@ export function paymentDeadline(days: number, timestamp = Date.now()) {
   return new Date(target).toISOString();
 }
 export const netPaid = (r: Pick<Reservation, 'payments'>) => r.payments.reduce((n, p) => n + (p.type === 'receipt' ? p.amountCents : -p.amountCents), 0);
+const belgianDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export const pickupDateLabel = (date: string) => new Intl.DateTimeFormat('nl-BE', {
+  dateStyle: 'long', timeZone: 'UTC',
+}).format(new Date(date));
+
+export function pickupDeadline(r: Pick<Reservation, 'source' | 'status' | 'priceCents' | 'payments'>) {
+  if (r.source !== 'web' || r.status === 'expired' || r.status === 'cancelled' || r.priceCents <= 0 || netPaid(r) < r.priceCents) return undefined;
+  let balance = 0;
+  let paidOn: string | undefined;
+  for (const payment of r.payments.toSorted((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+    const previous = balance;
+    balance += payment.type === 'receipt' ? payment.amountCents : -payment.amountCents;
+    if (previous < r.priceCents && balance >= r.priceCents) paidOn = belgianDate.format(new Date(payment.date));
+  }
+  if (!paidOn) return undefined;
+  const [year, month, day] = paidOn.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month + 3, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month + 2, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
 export const reservationLines = (r: Pick<Reservation, 'itemId' | 'title' | 'image' | 'priceCents' | 'lines'>): OrderLine[] => r.lines || [{ itemId: r.itemId, title: r.title, image: r.image, productNumber: '', priceCents: r.priceCents }];
 export const availability = (s: { items?: Pick<Item, 'id' | 'sourceReference'>[]; reservations: { itemId: string; status: string; lines?: OrderLine[]; payments?: Payment[]; priceCents?: number }[] }, id: string): 'available' | 'reserved' | 'sold' => {
   const item = s.items?.find(item => item.id === id || item.sourceReference === id);

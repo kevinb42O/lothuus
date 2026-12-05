@@ -45,7 +45,7 @@ test('a lost checkout response is recovered after the catalogue changes and the 
   };
   try {
     await act(async () => { root.render(render()); });
-    await act(async () => { button(ui.container, 'Verder naar reserveren').click(); });
+    await act(async () => { button(ui.container, 'Verder naar betalen').click(); });
     const form = ui.container.querySelector<HTMLFormElement>('.checkout-form')!;
     form.querySelector<HTMLInputElement>('[name="accepted"]')!.checked = true;
     await act(async () => { form.dispatchEvent(new ui.dom.window.Event('submit', { bubbles: true, cancelable: true })); await settle(); });

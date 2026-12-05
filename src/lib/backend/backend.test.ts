@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { transact, initialStore } from './repository';
 import { adminView, catalogue, command, publicReservation, ready, reserve, reviewOverdue } from './service';
-import { availability, netPaid, type Store } from './types';
+import { availability, expireOrders, netPaid, type Store } from './types';
 import { validIban } from './validation';
 const directory = mkdtempSync(join(tmpdir(), 'lothuus-tests-'));
 const photoId = randomUUID();
@@ -182,7 +182,7 @@ test('cart checkout creates one order and keeps every reserved object in the pub
   const r = s.reservations[0];
   command(s, { action: 'payment', id: r.id, version: r.version, key: randomUUID(), type: 'receipt', amountCents: 25000, date: new Date().toISOString(), note: '' });
   assert.ok(catalogue(s).objects.every(i => i.availability === 'sold')); assert.equal(r.status, 'active');
-  assert.ok(s.emails[0].body.includes('Je betaling is bevestigd'));
+  assert.equal(s.emails.length, 2, 'Katrien bevestigt de betaling per persoonlijke mail');
   command(s, { action: 'reservation', id: r.id, version: r.version, operation: 'complete' });
   assert.equal(r.fulfilment, 'fulfilled');
 });
@@ -443,4 +443,52 @@ test('I/P/T source objects remain orderable and retain their reservation identit
     assert.equal(published.find(o=>o.id===item.id)!.availability,'reserved');
     assert.throws(()=>checkout(s,{...input,key:randomUUID(),items:[{itemId:item.id,expectedPrice:8500,expectedVersion:item.version}]}),/gereserveerd|verkocht/);
   }
+});
+
+test('checkout lists the products in both mails and leaves payment confirmation to Katrien', async () => {
+  const { checkout } = await import('./service');
+  const { pickupDeadline } = await import('./types');
+  const s = fixture();
+  command(s, { action: 'save-item', item: { ...s.items[0], id: undefined, title: 'Tweede object' } });
+  const result = checkout(s, { ...payload(s), items: s.items.map(item => ({
+    itemId: item.id, expectedPrice: item.priceCents, expectedVersion: item.version,
+  })) });
+  const [reservation] = s.reservations;
+  const customer = s.emails.find(mail => mail.kind === 'customer')!;
+  const owner = s.emails.find(mail => mail.kind === 'owner')!;
+  assert.equal(s.emails.length, 2);
+  assert.match(customer.body, /IBAN:/);
+  assert.match(customer.body, /maximaal drie maanden/);
+  assert.ok(customer.body.includes(result.token!));
+  assert.ok(customer.body.includes('Tweede object') && owner.body.includes('Tweede object'));
+  assert.ok(owner.body.includes(reservation.contact.email) && owner.body.includes(reservation.contact.name));
+  assert.ok(!owner.body.includes(result.token!));
+
+  const date = '2026-01-31T12:00:00.000Z';
+  reservation.deadline = new Date(Date.now() + 2 * 86400000).toISOString();
+  command(s, { action: 'payment', type: 'receipt', id: reservation.id, version: reservation.version,
+    key: randomUUID(), amountCents: reservation.priceCents, date, note: '' });
+  assert.equal(s.emails.length, 2);
+  assert.equal(pickupDeadline(reservation), '2026-04-30');
+  assert.equal(publicReservation(reservation).pickupDeadline, '2026-04-30');
+});
+
+test('Katrien can register a timely bank transfer after the cart hold has expired when stock is still free', async () => {
+  const { checkout } = await import('./service');
+  const s = fixture();
+  const [item] = s.items;
+  const result = checkout(s, { ...payload(s), items: [{
+    itemId: item.id, expectedPrice: item.priceCents, expectedVersion: item.version,
+  }] });
+  const [reservation] = s.reservations;
+  reservation.deadline = new Date(Date.now() - 86400000).toISOString();
+  expireOrders(s);
+  assert.equal(reservation.status, 'expired');
+  assert.equal(availability(s, item.id), 'available');
+  command(s, { action: 'payment', type: 'receipt', id: reservation.id, version: reservation.version,
+    key: randomUUID(), amountCents: reservation.priceCents, date: reservation.deadline, note: '' });
+  assert.equal(reservation.status, 'active');
+  assert.equal(availability(s, item.id), 'sold');
+  assert.equal(reservation.reference, result.reference);
+  assert.equal(s.emails.length, 2);
 });

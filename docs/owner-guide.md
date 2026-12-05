@@ -30,7 +30,7 @@ Alle 808 aangeleverde webfoto’s blijven bewaard in R2. Bij K012 (9 foto’s) e
 
 De werkruimte bewaart klanten, bestellingen, betaalafspraken en ontvangen bedragen. Een reservering houdt alle betrokken producten tegelijk vast. Een andere koper kan hetzelfde product niet tegelijk reserveren. Productnummers en verkoopgeschiedenis blijven bewaard.
 
-Een betaling registreer je nadat je de bankrekening gecontroleerd hebt. Een gedeeltelijke betaling houdt de producten geblokkeerd. Rond een verkoop pas af na volledige betaling en overdracht. Een onbetaalde bestelling met meerdere producten kan vervallen; gedeeltelijk betaalde bestellingen blijven ter controle staan. Bij een late betaling krijg je een melding.
+Een betaling registreer je nadat je de bankrekening gecontroleerd hebt. Gebruik de ontvangstdatum van de overschrijving. Zodra de volledige betaling geregistreerd is, toont de bestelling de uiterste afhaaldatum: drie maanden na betaling. Met **Mail klant over de afhaling** open je een concept in je eigen mailapp en verstuur je het zelf. Een gedeeltelijke betaling houdt de producten geblokkeerd. Rond een verkoop pas af na volledige betaling en overdracht. Een onbetaalde bestelling met meerdere producten kan vervallen; gedeeltelijk betaalde bestellingen blijven ter controle staan. Bij een late betaling krijg je een melding.
 
 In de uitbox zie je of een bericht klaarstaat, door Resend is aangenomen of is mislukt. Berichten die als voorbeeld zijn aangemaakt, blijven voorbeelden. Controleer bij een proefreservatie zowel de klantmail als je eigen melding en test een antwoord op de bevestiging. Schakel publieke aanvragen pas in na de proef en zodra de contact- en bankgegevens en de voorwaarden en privacyinformatie klaar zijn.
 

@@ -3,7 +3,7 @@ export type GridCell = { id: string; column: number; row: number; span: number; 
 export const captionHeight = 84;
 
 /** Pack into column intervals, including directly below a non-square photograph. */
-export function collectionLayout(ids: string[], columns: number, active: ActiveCell | null, cell = 140, gap = 10) {
+export function collectionLayout(ids: string[], columns: number, active: ActiveCell | null, cell = 140, gap = 10, insertion?: { row: number; span: number; height: number }) {
   const pitch = cell + gap;
   const valid = active && ids.includes(active.id) ? active : null;
   const intervals: { start: number; end: number }[][] = Array.from({ length: columns }, () => []);
@@ -18,6 +18,18 @@ export function collectionLayout(ids: string[], columns: number, active: ActiveC
     const row = Math.max(0, Math.min(Math.max(0, Math.ceil(ids.length / columns) - 1), valid.row - 1));
     selected = { id: valid.id, column, row, span, x: column * pitch, y: row * pitch, width, height, expanded: true };
     for (let x = column; x < column + span; x++) intervals[x].push({ start: selected.y, end: selected.y + height + gap });
+  }
+  let insertionY: number | undefined;
+  if (insertion) {
+    insertionY = insertion.row * pitch;
+    if (selected && selected.column < insertion.span && selected.y < insertionY + insertion.height + gap
+      && selected.y + selected.height + gap > insertionY) {
+      insertionY = selected.y + selected.height + gap;
+    }
+    for (let column = 0; column < insertion.span; column++) {
+      intervals[column].push({ start: insertionY, end: insertionY + insertion.height + gap });
+      intervals[column].sort((a, b) => a.start - b.start);
+    }
   }
   function firstFree(column: number) {
     let y = 0;
@@ -39,5 +51,7 @@ export function collectionLayout(ids: string[], columns: number, active: ActiveC
     intervals[column].sort((a, b) => a.start - b.start);
     return { id, column, row: y / pitch, span: 1, x: column * pitch, y, width: cell, height: cell, expanded: false };
   });
-  return { cells, height: Math.max(0, ...cells.map(tile => tile.y + tile.height)) };
+  const insertionBottom = insertion && insertionY !== undefined ? insertionY + insertion.height : 0;
+  const height = Math.max(insertionBottom, ...cells.map(tile => tile.y + tile.height));
+  return insertionY === undefined ? { cells, height } : { cells, height, insertionY };
 }

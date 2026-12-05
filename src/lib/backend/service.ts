@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { objects as suppliedObjects, photoVariant } from '../collection';
 import { missingFields } from '../inventory';
 import { checkoutSchema, commandSchema, reservationSchema, validIban } from './validation';
-import { availability, dateTime, money, netPaid, reservationLines, expireOrders, paymentDeadline, type Store, type Reservation, type Customer, type PublicObject, type Mail } from './types';
+import { availability, dateTime, money, netPaid, reservationLines, expireOrders, paymentDeadline, pickupDeadline, type Store, type Reservation, type Customer, type PublicObject, type Mail } from './types';
 export class BusinessError extends Error { constructor(message: string, public status = 400) { super(message); } }
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const now = () => new Date().toISOString();
@@ -52,11 +52,25 @@ function queue(s: Store, r: Reservation, kind: Mail['kind'], token?: string) {
   const to = owner ? s.settings.ownerEmail : r.contact.email;
   const config = reservationMailConfig();
   const delivery = config && to && s.settings.replyTo ? { from: config.from, replyTo: s.settings.replyTo, nextAttemptAt: 0 } : undefined;
-  const subject = kind === 'owner' ? `Nieuwe reservering — ${r.title}` : kind === 'receipt' ? `Betaling ontvangen — ${r.reference}` : kind === 'cancelled' ? `Reservering geannuleerd — ${r.reference}` : kind === 'reminder' ? `Betaaltermijn verstreken — ${r.reference}` : `Je reservering bij ${s.settings.businessName} — ${r.reference}`;
-  const bank = r.paymentPending ? 'Je selectie is tijdelijk gereserveerd. De prijs en betaalgegevens worden nog bevestigd. Maak nog niets over. Na volledige betaling en bevestiging door Katrien zijn je objecten verkocht en klaar voor ophaling.' : `Besteltotaal: ${money(r.priceCents)}\nNog te betalen: ${money(Math.max(0, r.priceCents - netPaid(r)))}\nBegunstigde: ${r.bank.beneficiary}\nIBAN: ${r.bank.iban}\nMededeling: ${r.reference}\nBetaal uiterlijk: ${dateTime(r.deadline)}\n\n${r.bank.instructions}`;
+  const subject = owner ? `Nieuwe reservering bij LOTHUUS — ${r.reference}` : kind === 'cancelled' ? `Reservering geannuleerd — ${r.reference}` : kind === 'reminder' ? `Betaaltermijn verstreken — ${r.reference}` : `Je selectie bij ${s.settings.businessName} is gereserveerd — ${r.reference}`;
+  const items = reservationLines(r).map(line => `• ${line.title}${line.productNumber ? ` · ${line.productNumber}` : ''} — ${line.pricePending ? 'Prijs te bevestigen' : money(line.priceCents)}`).join('\n');
+  const deadline = dateTime(r.deadline);
+  const bank = r.paymentPending
+    ? `Je selectie is gereserveerd tot ${deadline}. Ik bevestig eerst de prijs en betaalafspraak. Maak voorlopig nog niets over.`
+    : `Ik hou je selectie voor je apart tot ${deadline}. Schrijf het openstaande bedrag uiterlijk dan over. Zonder betaling kunnen de objecten weer beschikbaar komen.\n\nTotaal: ${money(r.priceCents)}\nOver te schrijven: ${money(Math.max(0, r.priceCents - netPaid(r)))}\nBegunstigde: ${r.bank.beneficiary}\nIBAN: ${r.bank.iban}\nMededeling: ${r.reference} + je volledige naam`;
   const privateToken = token || Object.values(s.requests).find(request => request.reservationId === r.id && request.token)?.token;
-  const privateLink = !owner && privateToken && r.status === 'active' ? `\n\nPrivé-reserveringslink: ${process.env.APP_ORIGIN || 'http://localhost:3000'}/reservation#${privateToken}` : '';
-  const body = `${delivery ? '' : 'LOKAAL VOORBEELD — NIET VERSTUURD\n\n'}${subject}\n\n${reservationLines(r).map(line => `${line.title}${line.productNumber ? ` · ${line.productNumber}` : ''} — ${line.pricePending ? 'Prijs te bevestigen' : money(line.priceCents)}`).join('\n')}\nReferentie: ${r.reference}\n\n${owner ? `Klant: ${r.contact.name}\nE-mail: ${r.contact.email}\nTelefoon: ${r.contact.phone || 'Niet opgegeven'}\nVoorkeur: ${r.contact.channel}\nBericht: ${r.message || 'Geen bericht'}\n\n` : `Dag ${r.contact.name},\n\n`}${kind === 'cancelled' ? 'Je reservering is geannuleerd. Maak geen bedrag meer over.' : kind === 'receipt' ? `${netPaid(r) >= r.priceCents ? 'Je betaling is bevestigd. Je objecten staan voor je klaar.\n' : ''}Ontvangen saldo: ${money(netPaid(r))}.\nNog te betalen: ${money(Math.max(0, r.priceCents - netPaid(r)))}.` : bank}\n\nVragen? ${s.settings.replyTo}\n${s.settings.pickup}${privateLink}`;
+  const privateLink = !owner && privateToken && r.status === 'active' ? `\n\nVolg je bestelling via je privélink: ${process.env.APP_ORIGIN || 'http://localhost:3000'}/reservation#${privateToken}` : '';
+  const intro = owner
+    ? `Klant: ${r.contact.name}\nE-mail: ${r.contact.email}\nTelefoon: ${r.contact.phone || 'Niet opgegeven'}\nBericht: ${r.message || 'Geen bericht'}`
+    : `Dag ${r.contact.name},`;
+  const details = owner
+    ? `${r.pricePending ? 'Totaal: prijs te bevestigen' : `Totaal: ${money(r.priceCents)}`}\nGereserveerd tot: ${deadline}\n\nControleer de overschrijving op je rekening. Registreer de betaling in Bestellingen en mail de klant persoonlijk om de afhaling af te spreken.\n\nBeheer: ${process.env.APP_ORIGIN || 'http://localhost:3000'}/admin`
+    : kind === 'cancelled'
+      ? 'Je reservering is geannuleerd. Maak geen bedrag meer over.\n\nGroetjes,\nKatrien'
+      : kind === 'reminder'
+        ? 'De betaaltermijn is verstreken. Heb je al overgeschreven? Antwoord op deze mail, dan kijk ik het na.\n\nGroetjes,\nKatrien'
+        : `${bank}\n\nZodra ik je betaling op mijn rekening zie, mail ik je persoonlijk om de afhaling af te spreken. Je hebt vanaf je volledige betaling maximaal drie maanden om je objecten op te halen.\n\n${s.settings.pickup}\nVragen? Antwoord op deze mail of contacteer me via ${s.settings.replyTo}.\n\nGroetjes,\nKatrien${privateLink}`;
+  const body = `${delivery ? '' : 'LOKAAL VOORBEELD — NIET VERSTUURD\n\n'}${intro}\n\n${owner ? 'Gereserveerde objecten' : 'Dit is jouw vangst'}\n${items}\n\nReferentie: ${r.reference}\n\n${details}`;
   s.emails.unshift({ id: randomUUID(), reservationId: r.id, to, subject, body, kind, status: delivery ? 'queued' : 'preview', ...(delivery ? { delivery } : {}), createdAt: now() });
 }
 function associateCustomer(s: Store, contact: Reservation['contact']) {
@@ -140,7 +154,7 @@ export function checkout(s: Store, raw: unknown) {
   return publicReservation(r, token);
 }
 export function publicReservation(r: Reservation, token?: string) {
-  return { pricePending: !!r.pricePending, paymentPending: !!r.paymentPending, lines: reservationLines(r), fulfilment: r.fulfilment, id: r.id, reference: r.reference, title: r.title, priceCents: r.priceCents, status: r.status, deadline: r.deadline, bank: r.bank, paidCents: netPaid(r), ...(token ? { token } : {}), local: true };
+  return { pricePending: !!r.pricePending, paymentPending: !!r.paymentPending, lines: reservationLines(r), fulfilment: r.fulfilment, pickupDeadline: pickupDeadline(r), id: r.id, reference: r.reference, title: r.title, priceCents: r.priceCents, status: r.status, deadline: r.deadline, bank: r.bank, paidCents: netPaid(r), ...(token ? { token } : {}), local: true };
 }
 export function reviewOverdue(s: Store) {
   for (const r of s.reservations) if (r.status === 'active' && !r.reminded && Date.parse(r.deadline) < Date.now() && netPaid(r) < r.priceCents) { r.reminded = true; event(r, 'Betaaltermijn verstreken. Controleer de bank voor je het object vrijgeeft.'); queue(s, r, 'reminder'); }
@@ -261,9 +275,14 @@ export function command(s: Store, raw: unknown) {
       if (c.type === 'refund' && c.amountCents > netPaid(r)) throw new BusinessError('Je kunt niet meer terugbetalen dan het ontvangen saldo.');
       if (Date.parse(c.date) > Date.now() + 86400000) throw new BusinessError('De betaaldatum ligt in de toekomst.');
       r.payments.push({ id: randomUUID(), type: c.type, amountCents: c.amountCents, date: c.date, note: c.note });
+      if (c.type === 'receipt' && r.status === 'expired' && Date.parse(c.date) <= Date.parse(r.deadline)
+        && netPaid(r) >= r.priceCents
+        && reservationLines(r).every(line => publicAvailability(s, line.itemId) === 'available')) {
+        r.status = 'active';
+        event(r, 'Tijdig ontvangen betaling na afloop geregistreerd. De objecten waren nog vrij en zijn nu verkocht.');
+      }
       event(r, `${r.status === 'expired' ? 'Late betaling — controleer beschikbaarheid of betaal terug. ' : ''}${c.type === 'receipt' ? 'Ontvangst' : 'Terugbetaling'} geregistreerd: ${money(c.amountCents)}.`);
-      if (c.type === 'receipt' && r.status !== 'expired') queue(s, r, 'receipt');
-      if (c.type === 'receipt') { s.notifications ||= []; s.notifications.unshift({ id: `payment:${c.key}`, reservationId: r.id, text: r.status === 'expired' ? `${r.reference}: late betaling ontvangen. Controleer of terugbetaling nodig is.` : netPaid(r) >= r.priceCents ? `${r.reference}: betaald. Zet de objecten klaar en spreek ophalen af.` : `${r.reference}: gedeeltelijke betaling ontvangen.`, createdAt: now(), read: false }); }
+      if (c.type === 'receipt') { s.notifications ||= []; s.notifications.unshift({ id: `payment:${c.key}`, reservationId: r.id, text: r.status === 'expired' ? `${r.reference}: late betaling ontvangen. Controleer of terugbetaling nodig is.` : netPaid(r) >= r.priceCents ? `${r.reference}: betaald. Mail de klant persoonlijk om de afhaling af te spreken.` : `${r.reference}: gedeeltelijke betaling ontvangen.`, createdAt: now(), read: false }); }
       s.requests[c.key] = { hash: digest, reservationId: r.id, token: '' };
     } else {
       if (r.version !== c.version) throw new BusinessError('Reservering gewijzigd. Vernieuw eerst.', 409);

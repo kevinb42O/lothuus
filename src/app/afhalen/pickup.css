@@ -1,0 +1,48 @@
+.pickup-page {
+  width: min(100% - 40px, 1160px);
+  margin-inline: auto;
+  padding-bottom: clamp(56px, 9vw, 112px);
+}
+.pickup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  min-height: 74px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.pickup-intro, .pickup-visit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(28px, 6vw, 88px);
+  align-items: start;
+}
+.pickup-intro { margin-block: clamp(36px, 8vw, 100px) clamp(40px, 7vw, 84px); }
+.pickup-intro h1 {
+  margin: 0 0 24px;
+  font-size: clamp(2.6rem, 5.3vw, 5.5rem);
+  line-height: .99;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+.pickup-intro h2 { margin: 32px 0 10px; font-size: 1.2rem; }
+.pickup-intro p, .pickup-visit p, .pickup-intro address {
+  max-width: 62ch;
+  font-size: 1rem;
+  line-height: 1.65;
+}
+.pickup-intro p, .pickup-visit p { margin: 0 0 14px; }
+.pickup-intro address { display: grid; gap: 5px; font-style: normal; }
+.pickup-intro address a { width: fit-content; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
+.pickup-intro address span { margin-top: 6px; }
+.pickup-intro-photo { position: relative; aspect-ratio: 1; background: var(--tile); }
+.pickup-intro-photo img { object-fit: cover; object-position: center 64%; }
+.pickup-visit { border-top: 1px solid var(--line); padding-top: clamp(28px, 5vw, 64px); }
+.pickup-visit-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pickup-visit-photos img { width: 100%; height: auto; }
+@media (max-width: 700px) {
+  .pickup-intro, .pickup-visit { grid-template-columns: minmax(0, 1fr); }
+  .pickup-intro-photo { max-height: 430px; }
+}

@@ -695,3 +695,36 @@ body:has(.house-entry-auto:not(.house-entry-arrived)) { position: fixed; inset: 
 /* Reserve the whole one-finger gesture before it starts. Changing touch-action
    after horizontal intent is detected is too late to stop native pointercancel. */
 .detail-image[data-swipeable="true"] { touch-action: pinch-zoom; }
+
+.mosaic-pickup { container-type: inline-size; }
+.mosaic-fluid > .mosaic-pickup { position: absolute; top: 0; left: 0; }
+.pickup-card {
+  display: grid;
+  grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+  height: 100%;
+  color: var(--paper);
+  background: color-mix(in srgb, var(--saved) 47%, var(--ink));
+}
+.pickup-card:focus-visible { outline-offset: -3px; outline-color: var(--paper); }
+.pickup-card-photo { position: relative; overflow: hidden; background: var(--tile); }
+.pickup-card-photo img { object-fit: cover; object-position: center 70%; }
+.pickup-card-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px clamp(12px, 4cqi, 22px);
+}
+.pickup-card-copy strong {
+  font: italic 400 clamp(1.09rem, 5.2cqi, 1.9rem)/1.02 var(--font-editorial), serif;
+  text-wrap: balance;
+}
+.pickup-card-copy strong span { white-space: nowrap; }
+.pickup-card-copy > svg { flex: none; }
+.pickup-card:is(:hover, :focus-visible) .pickup-card-copy strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .15em; }
+@media (max-width: 500px) {
+  .pickup-card { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); }
+}
