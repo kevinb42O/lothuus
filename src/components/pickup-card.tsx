@@ -42,24 +42,58 @@ export function PickupCard({ hash }: { hash: typeof pickupCollectionHashes[numbe
 
   useEffect(() => {
     let frame = 0;
-    function restore() {
-      if (window.location.hash !== hash) return;
+    let timer = 0;
+    let observer: ResizeObserver | undefined;
+
+    function stop() {
       cancelAnimationFrame(frame);
-      // The animated mosaic commits its measured position on the next frame.
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => {
-          link.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
-          link.current?.focus({ preventScroll: true });
-        });
-      });
+      window.clearTimeout(timer);
+      observer?.disconnect();
     }
+
+    function restore() {
+      stop();
+      const target = link.current;
+      if (window.location.hash !== hash || !target) return;
+
+      function bringIntoView() {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          if (window.location.hash !== hash || !target?.isConnected) return;
+          const { top, bottom } = target.getBoundingClientRect();
+          if (top < 72 || bottom > window.innerHeight) {
+            target.scrollIntoView({ block: 'center', behavior: 'instant' });
+          }
+          if (document.activeElement !== target) target.focus({ preventScroll: true });
+        });
+      }
+
+      // On return the grid can still be growing as the full catalogue replaces
+      // the initial tiles. Retry while the grid's animated height settles.
+      const grid = target.closest('.mosaic-fluid, .mosaic-native');
+      if (grid) {
+        observer = new ResizeObserver(bringIntoView);
+        observer.observe(grid);
+        timer = window.setTimeout(stop, 1400);
+      }
+      bringIntoView();
+    }
+
     restore();
     window.addEventListener('hashchange', restore);
     window.addEventListener('popstate', restore);
+    window.addEventListener('pageshow', restore);
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('pointerdown', stop, { passive: true });
+    window.addEventListener('keydown', stop);
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       window.removeEventListener('hashchange', restore);
       window.removeEventListener('popstate', restore);
+      window.removeEventListener('pageshow', restore);
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('pointerdown', stop);
+      window.removeEventListener('keydown', stop);
     };
   }, [hash]);
 
