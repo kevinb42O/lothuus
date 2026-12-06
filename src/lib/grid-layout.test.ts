@@ -35,7 +35,7 @@ test('neighbors resume immediately below the actual caption, without rounding to
 });
 
 test('empty collections, removed selections, invalid ratios and extreme anchors remain valid', () => {
-  assert.deepEqual(collectionLayout([], 8, null), { cells: [], height: 0 });
+  assert.deepEqual(collectionLayout([], 8, null), { cells: [], height: 0, insertionOffsets: [] });
   const ids = ['a', 'b', 'c'];
   assert.deepEqual(collectionLayout(ids, 4, { id: 'removed', column: 0, row: 0, aspectRatio: 1 }), collectionLayout(ids, 4, null));
   const { cells } = collectionLayout(ids, 4, { id: 'b', column: 99, row: 999, aspectRatio: NaN });
@@ -46,20 +46,41 @@ test('empty collections, removed selections, invalid ratios and extreme anchors 
 test('products fill the row beside the pickup card and avoid it when a portrait opens', () => {
   const ids = Array.from({ length: 60 }, (_, i) => String(i));
   const card = { row: 8, span: 3, height: 184 };
-  const rest = collectionLayout(ids, 6, null, 140, 10, card);
-  assert.equal(rest.insertionY, 8 * 150);
-  assert.equal(rest.cells[48].y, rest.insertionY);
+  const rest = collectionLayout(ids, 6, null, 140, 10, [card]);
+  assert.equal(rest.insertionOffsets[0], 8 * 150);
+  assert.equal(rest.cells[48].y, rest.insertionOffsets[0]);
   assert.equal(rest.cells[48].column, card.span);
 
   for (const index of [42, 48, 54]) {
-    const { cells, insertionY, height } = collectionLayout(ids, 6,
-      { id: ids[index], column: 0, row: Math.floor(index / 6), aspectRatio: .65 }, 140, 10, card);
+    const { cells, insertionOffsets: [insertionY], height } = collectionLayout(ids, 6,
+      { id: ids[index], column: 0, row: Math.floor(index / 6), aspectRatio: .65 }, 140, 10, [card]);
     assert.ok(insertionY !== undefined);
     for (const tile of cells) {
       if (tile.column < card.span) {
         assert.ok(tile.y + tile.height <= insertionY - 10 + .001 || tile.y >= insertionY + card.height + 10 - .001);
       }
       assert.ok(tile.y + tile.height <= height);
+    }
+  }
+});
+
+test('both pickup cards reserve space while nearby products expand', () => {
+  const ids = Array.from({ length: 240 }, (_, i) => String(i));
+  for (const columns of [2, 3, 6, 8]) {
+    const cards = [8, 24].map(row => ({ row, span: Math.min(3, columns), height: 140 }));
+    for (const row of [7, 8, 9, 23, 24, 25]) {
+      const index = row * columns;
+      const { cells, insertionOffsets, height } = collectionLayout(ids, columns,
+        { id: ids[index], column: 0, row, aspectRatio: .65 }, 104, 7, cards);
+      assert.equal(insertionOffsets.length, 2);
+      assert.ok(insertionOffsets[0] + cards[0].height + 7 <= insertionOffsets[1]);
+      cards.forEach((card, i) => {
+        const y = insertionOffsets[i];
+        assert.ok(y + card.height <= height);
+        for (const tile of cells.filter(tile => tile.column < card.span)) {
+          assert.ok(tile.y + tile.height + 7 <= y + .001 || tile.y >= y + card.height + 7 - .001);
+        }
+      });
     }
   }
 });

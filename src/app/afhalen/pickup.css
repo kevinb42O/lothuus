@@ -1,48 +1,92 @@
 .pickup-page {
   width: min(100% - 40px, 1160px);
   margin-inline: auto;
-  padding-bottom: clamp(56px, 9vw, 112px);
+  padding-bottom: clamp(56px, 8vw, 104px);
 }
 .pickup-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: 8px 20px;
   min-height: 74px;
   padding-block: 10px;
   border-bottom: 1px solid var(--line);
 }
-.pickup-intro, .pickup-visit {
+.pickup-page .text-link { min-height: 44px; gap: 8px; }
+.pickup-page .text-link svg { flex: none; }
+.pickup-intro {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: clamp(28px, 6vw, 88px);
-  align-items: start;
+  margin-block: clamp(24px, 4vw, 52px) clamp(36px, 6vw, 72px);
+  background: color-mix(in srgb, var(--saved) 47%, var(--ink));
+  color: var(--paper);
 }
-.pickup-intro { margin-block: clamp(36px, 8vw, 100px) clamp(40px, 7vw, 84px); }
+.pickup-intro-copy { align-self: center; padding: clamp(32px, 4.6vw, 66px); }
+.pickup-intro .text-link { border-color: currentColor; font-size: .8125rem; }
 .pickup-intro h1 {
-  margin: 0 0 24px;
-  font-size: clamp(2.6rem, 5.3vw, 5.5rem);
-  line-height: .99;
+  margin: 0;
+  font: 400 clamp(2.4rem, 5.2vw, 4.1rem)/1.02 var(--font-editorial), serif;
+  letter-spacing: -.025em;
+}
+.pickup-intro h1 em, .pickup-visit h2 em { font-family: var(--font-editorial), serif; }
+.pickup-intro h1 em { display: block; }
+.pickup-intro p {
+  max-width: 36ch;
+  margin: 20px 0 14px;
+  color: var(--paper);
+}
+.pickup-intro-photo {
+  position: relative;
+  min-height: 360px;
+  background: var(--tile);
+}
+.pickup-intro-photo img { object-fit: cover; object-position: center 70%; }
+.pickup-practical {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(24px, 6vw, 80px);
+  border-top: 1px solid var(--line);
+  padding-block: clamp(24px, 4vw, 48px) clamp(32px, 5vw, 64px);
+  scroll-margin-top: 24px;
+}
+.pickup-practical h2 {
+  margin: 0 0 12px;
+  font-size: clamp(1.3rem, 2.4vw, 1.8rem);
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.pickup-page p, .pickup-page address { font-size: 1rem; line-height: 1.65; }
+.pickup-practical p { margin: 0 0 12px; }
+.pickup-practical address { font-style: normal; font-weight: 650; }
+.pickup-links { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.pickup-visit {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: clamp(28px, 6vw, 80px);
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: clamp(32px, 5vw, 64px);
+}
+.pickup-visit h2 {
+  margin: 0 0 20px;
+  font-size: clamp(2rem, 4vw, 3.75rem);
+  line-height: 1.04;
   letter-spacing: -.04em;
   text-wrap: balance;
 }
-.pickup-intro h2 { margin: 32px 0 10px; font-size: 1.2rem; }
-.pickup-intro p, .pickup-visit p, .pickup-intro address {
-  max-width: 62ch;
-  font-size: 1rem;
-  line-height: 1.65;
+.pickup-visit p { margin: 0 0 14px; }
+.pickup-visit-photos {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(8px, 1.4vw, 20px);
 }
-.pickup-intro p, .pickup-visit p { margin: 0 0 14px; }
-.pickup-intro address { display: grid; gap: 5px; font-style: normal; }
-.pickup-intro address a { width: fit-content; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
-.pickup-intro address span { margin-top: 6px; }
-.pickup-intro-photo { position: relative; aspect-ratio: 1; background: var(--tile); }
-.pickup-intro-photo img { object-fit: cover; object-position: center 64%; }
-.pickup-visit { border-top: 1px solid var(--line); padding-top: clamp(28px, 5vw, 64px); }
-.pickup-visit-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .pickup-visit-photos img { width: 100%; height: auto; }
+.pickup-visit-photos img:last-child { margin-top: clamp(16px, 4vw, 56px); }
+
 @media (max-width: 700px) {
-  .pickup-intro, .pickup-visit { grid-template-columns: minmax(0, 1fr); }
-  .pickup-intro-photo { max-height: 430px; }
+  .pickup-intro, .pickup-practical, .pickup-visit { grid-template-columns: minmax(0, 1fr); }
+  .pickup-intro-copy { padding: clamp(22px, 6vw, 40px); }
+  .pickup-intro-photo { min-height: 0; aspect-ratio: 1.65; }
+  .pickup-location { border-top: 1px solid var(--line); padding-top: 24px; }
 }

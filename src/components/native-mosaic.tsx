@@ -7,7 +7,7 @@ import { categoryLabel, type CollectionObject } from '@/lib/collection';
 import { collectionColumns } from '@/lib/filter-transition';
 import { HeartButton } from './heart-button';
 import { useVisibleMosaicPhotos } from './use-visible-mosaic-photos';
-import { PickupCard, pickupPlacement } from './pickup-card';
+import { PickupCard, pickupPlacements } from './pickup-card';
 
 type Props={objects:CollectionObject[];filterKey:string;focused:boolean;saved:string[];onToggle:(id:string)=>void;onOpen:(object:CollectionObject)=>void};
 
@@ -18,7 +18,7 @@ export function NativeMosaic({objects,filterKey,focused,saved,onToggle,onOpen}:P
   const columns=collectionColumns(width,focused);
   const gap=focused?(width>500?14:10):(width>500?10:7);
   const cell=Math.max(1,(width-(columns-1)*gap)/columns);
-  const pickup=pickupPlacement(objects.length,columns,width > 0 ? cell : 0,focused);
+  const pickups=pickupPlacements(objects.length,columns,width > 0 ? cell : 0,focused);
   const visible=useVisibleMosaicPhotos(grid,`${width}:${filterKey}:${objects.map(object=>object.id).join(',')}`);
   useEffect(()=>{
     const element=grid.current;if(!element)return;
@@ -46,8 +46,9 @@ export function NativeMosaic({objects,filterKey,focused,saved,onToggle,onOpen}:P
         <HeartButton className={`grid-heart ${saved.includes(object.id)?'saved-marker':''}`} selected={saved.includes(object.id)} size={22}
           aria-label={`${saved.includes(object.id)?'Verwijder':'Bewaar'} ${displayProductTitle(object.title)} ${saved.includes(object.id)?'uit':'in'} je selectie`} onClick={()=>onToggle(object.id)}/>
         </div>;
-        if (!pickup || index !== pickup.row * columns) return [tile];
-        return [<div key="pickup-card" className="mosaic-pickup" style={{ gridColumn: `span ${pickup.span}`, height: pickup.height }}><PickupCard /></div>, tile];
+        const pickup = pickups.find(pickup => pickup.beforeIndex === index);
+        if (!pickup) return [tile];
+        return [<div key={pickup.hash} className="mosaic-pickup" style={{ gridColumn: `span ${pickup.span}`, height: pickup.height }}><PickupCard hash={pickup.hash} /></div>, tile];
       })}
     </div>
     <p className="sr-only" aria-live="polite">{objects.length} objecten in de collectie.</p>

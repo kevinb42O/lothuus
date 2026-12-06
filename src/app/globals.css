@@ -720,7 +720,8 @@ body:has(.house-entry-auto:not(.house-entry-arrived)) { position: fixed; inset: 
   text-wrap: balance;
 }
 .pickup-card-copy strong span { white-space: nowrap; }
-.pickup-card-copy > svg { flex: none; }
+.pickup-card-action { display: inline-flex; align-items: center; gap: 6px; font-size: clamp(.65rem, 3.2cqi, .78rem); }
+.pickup-card-action svg { flex: none; }
 .pickup-card:is(:hover, :focus-visible) .pickup-card-copy strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .15em; }
 @media (max-width: 500px) {
   .pickup-card { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); }

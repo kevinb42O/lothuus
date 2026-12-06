@@ -16,7 +16,7 @@ import { captureWall, CollectionWall, type CapturedWall } from './collection-wal
 import { useVisibleMosaicPhotos } from './use-visible-mosaic-photos';
 import { needsNativeGrid } from './house-device';
 import { NativeMosaic } from './native-mosaic';
-import { PickupCard, pickupPlacement } from './pickup-card';
+import { PickupCard, pickupPlacements } from './pickup-card';
 import { settlePhotoPreparation } from '@/lib/mosaic-photo-source';
 
 type Props = { objects: CollectionObject[]; filterKey: string; focused: boolean; onOpen: (object: CollectionObject) => void; saved: string[]; onToggle: (id: string) => void };
@@ -66,10 +66,10 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
   const cell = Math.max(0, (width - gap * (columns - 1)) / columns);
   const idsKey = objects.map(object => object.id).join(',');
   const ids = useMemo(() => idsKey ? idsKey.split(',') : [], [idsKey]);
-  const pickup = useMemo(() => pickupPlacement(objects.length, columns, cell, presentation.focused),
+  const pickups = useMemo(() => pickupPlacements(objects.length, columns, cell, presentation.focused),
     [objects.length, columns, cell, presentation.focused]);
-  const layout = useMemo(() => collectionLayout(ids, columns, active, cell, gap, pickup ?? undefined),
-    [ids, columns, active, cell, gap, pickup]);
+  const layout = useMemo(() => collectionLayout(ids, columns, active, cell, gap, pickups),
+    [ids, columns, active, cell, gap, pickups]);
   const visiblePhotos=useVisibleMosaicPhotos(container,`${width}:${presentation.revision}:${idsKey}`);
   const clearPending = useCallback(() => {
     generation.current++;
@@ -123,7 +123,7 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
     const nextGap = focused ? width > 500 ? 14 : 10 : width > 500 ? 10 : 7;
     const nextCell = (width - nextGap * (nextColumns - 1)) / nextColumns;
     const nextLayout = collectionLayout(requestedObjects.map(object => object.id), nextColumns, null, nextCell, nextGap,
-      pickupPlacement(requestedObjects.length, nextColumns, nextCell, focused) ?? undefined);
+      pickupPlacements(requestedObjects.length, nextColumns, nextCell, focused));
     async function prepare() {
       const grid = container.current;
       if (!grid) return;
@@ -280,16 +280,18 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
             onPointerDown={() => { clearIntent(); clearPending(); candidate.current = null; }}
             onClick={() => onToggle(object.id)} />
         </TileFrame>;
-        if (!pickup || index !== pickup.row * columns || layout.insertionY === undefined) return [tile];
+        const pickupIndex = pickups.findIndex(pickup => pickup.beforeIndex === index);
+        if (pickupIndex === -1) return [tile];
+        const pickup = pickups[pickupIndex];
         return [
-          <TileFrame key="pickup-card" className="mosaic-pickup" initial={false}
+          <TileFrame key={pickup.hash} className="mosaic-pickup" initial={false}
             style={{
               width: pickup.span * (cell + gap) - gap,
               height: pickup.height,
               '--elastic-shift': `var(--elastic-${Math.floor(pickup.span / 2)}, 0px)`,
             } as CSSProperties}
-            animate={{ y: layout.insertionY }}
-            transition={changing ? filterMovement : movement}><PickupCard /></TileFrame>,
+            animate={{ y: layout.insertionOffsets[pickupIndex] }}
+            transition={changing ? filterMovement : movement}><PickupCard hash={pickup.hash} /></TileFrame>,
           tile,
         ];
       })}

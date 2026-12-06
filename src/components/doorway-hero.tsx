@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { entryEase, houseEntryFraming, houseEntryTiming, HOUSE_ENTRY_DURATION, sampleHouseEntry } from './house-entry';
 import { HouseEntryWordmark } from './house-entry-wordmark';
 import { createEntryPhotoWall, entryPhotoWallKey, type EntryPhotoWall } from './house-entry-wall';
-import { pickupCollectionHash } from '@/lib/collection';
+import { isPickupCollectionHash } from '@/lib/collection';
 import { ENTRY_VIDEO_SIZE, entryVideoProjection, entryVideoSource } from '@/lib/entry-video';
 
 /** A recorded camera take; the transparent doorway exposes the current live collection. */
@@ -66,7 +66,7 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
   }, [paint]);
 
   useLayoutEffect(() => {
-    if (window.location.hash === pickupCollectionHash) {
+    if (isPickupCollectionHash(window.location.hash)) {
       setStatus('skipped');
       finish();
     }

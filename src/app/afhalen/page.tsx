@@ -1,50 +1,66 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUpRight } from 'lucide-react';
 import { pickupCollectionHash } from '@/lib/collection';
 import './pickup.css';
 
 export const metadata: Metadata = {
   title: 'Afhalen bij LOTHUUS',
-  description: 'Maak een afspraak met Katrien om je reservaties bij LOTHUUS in Aalter op te halen.',
+  description: 'Maak een afspraak met Katrien om je bestelling bij LOTHUUS in Aalter op te halen.',
   alternates: { canonical: '/afhalen' },
 };
 
 export default function PickupPage() {
+  const collectionHref = `/${pickupCollectionHash}`;
+
   return <div className="pickup-page">
     <header className="pickup-header">
-      <Link href="/" className="wordmark" aria-label="LOTHUUS, naar de startpagina"><b>LO</b><span>THUUS</span></Link>
-      <Link href={`/${pickupCollectionHash}`} className="text-link"><ArrowLeft size={16} aria-hidden="true" /> Terug naar de collectie</Link>
+      <Link href={collectionHref} className="wordmark" aria-label="LOTHUUS, naar de collectie"><b>LO</b><span>THUUS</span></Link>
+      <Link href={collectionHref} className="text-link"><ArrowLeft size={16} aria-hidden="true" />Terug naar de collectie</Link>
     </header>
     <main>
-      <div className="pickup-intro">
+      <section className="pickup-intro" aria-labelledby="pickup-title">
         <div className="pickup-intro-copy">
-          <h1>Kom mo gezellig bie mien <span>THUUS in LO</span></h1>
-          <p>Ik ontvang je graag in LOTHUUS om je aankopen op te halen. Zodra ik je betaling heb ontvangen, mail ik je persoonlijk om de afhaling af te spreken.</p>
-          <h2>Maak een afhaalafspraak</h2>
-          <p>Bel of mail me om een moment af te spreken. Je hebt na betaling maximaal drie maanden de tijd.</p>
-          <address>
-            <a href="mailto:katrien@lothuus.be">katrien@lothuus.be</a>
-            <a href="tel:+32475478989">0475 / 47 89 89</a>
-            <span>Lodorp 89, 9880 Aalter (pal tussen Brugge en Gent)<br />Op 3 minuutjes rijden van afrit Aalter.</span>
-          </address>
+          <h1 id="pickup-title">Kom mo gezellig bie mien <em>THUUS in LO</em></h1>
+          <p>Ik ontvang je graag bij LOTHUUS om je bestelling op te halen. Er staat koffie of thee voor je klaar.</p>
+          <a className="text-link" href="#afhaalafspraak">Praktische info voor je bezoek <ArrowDown size={16} aria-hidden="true" /></a>
         </div>
         <div className="pickup-intro-photo">
-          <Image src="/afhalen/koffie.webp" alt="Twee kopjes koffie op de houten tafel bij LOTHUUS" fill preload sizes="(max-width: 700px) 92vw, 40vw" />
+          <Image src="/afhalen/koffie.webp" alt="Koffie aan tafel bij LOTHUUS" fill preload sizes="(max-width: 700px) 92vw, (max-width: 1200px) 43vw, 520px" />
         </div>
-      </div>
-      <div className="pickup-visit">
+      </section>
+
+      <section className="pickup-practical" id="afhaalafspraak" aria-labelledby="pickup-appointment">
+        <div className="pickup-appointment">
+          <h2 id="pickup-appointment">Afhalen op afspraak</h2>
+          <p>Zodra ik je volledige betaling heb ontvangen, mail ik je persoonlijk om een moment af te spreken. Vanaf je betaling heb je maximaal drie maanden om je bestelling op te halen.</p>
+          <div className="pickup-links">
+            <a className="text-link" href="mailto:katrien@lothuus.be">Mail Katrien <ArrowUpRight size={16} aria-hidden="true" /></a>
+            <a className="text-link" href="tel:+32475478989">0475 / 47 89 89 <ArrowUpRight size={16} aria-hidden="true" /></a>
+          </div>
+        </div>
+        <div className="pickup-location">
+          <h2>Hier vind je LOTHUUS</h2>
+          <address>Lodorp 89, 9880 Aalter (Lotenhulle)</address>
+          <p>Tussen Brugge en Gent, op drie minuten rijden van afrit Aalter.</p>
+          <a className="text-link" href="https://www.google.com/maps/search/?api=1&amp;query=Lodorp%2089%2C%209880%20Aalter">Route naar LOTHUUS <ArrowUpRight size={16} aria-hidden="true" /></a>
+        </div>
+      </section>
+
+      <section className="pickup-visit" aria-labelledby="pickup-visit-title">
         <div className="pickup-visit-copy">
-          <p>Misschien vind je dan naast je aankopen nog andere schatten in de vele kamers van Lothuus. Zelfs mijn dressing is tijdelijk een winkeltje geworden.</p>
-          <p>Vanaf de lente van 2027 zal de winkel officieel open gaan met een mooi verbouwde vintage-loft en zullen er vaste openingsdagen zijn.</p>
-          <p>Tot dan trakteer ik je graag op koffie of thee. Als je dat leuk vindt, speel ik ook een live mini-concertje. Ik ben bovenal componiste, pianiste en zangeres.</p>
+          <h2 id="pickup-visit-title">Kijk gerust even <em>binnen</em></h2>
+          <p>Misschien vind je naast je aankoop nog andere schatten in de kamers van LOTHUUS. Zelfs mijn dressing is tijdelijk een winkeltje geworden.</p>
+          <p>In de lente van 2027 opent de vintage-loft met vaste openingsdagen. Tot dan ontvang ik je graag op afspraak.</p>
+          <p>Als je dat leuk vindt, speel ik ook een live mini-concertje. Ik ben bovenal componiste, pianiste en zangeres.</p>
+          <Link className="text-link" href={collectionHref}><ArrowLeft size={16} aria-hidden="true" />Terug naar de collectie</Link>
         </div>
         <div className="pickup-visit-photos">
-          <Image src="/afhalen/inkom.webp" alt="De inkomhal van LOTHUUS met glasdeuren en een kroonluchter" width={840} height={1120} loading="lazy" sizes="(max-width: 700px) 45vw, 20vw" />
-          <Image src="/afhalen/piano.webp" alt="De vleugelpiano in LOTHUUS" width={840} height={1120} loading="lazy" sizes="(max-width: 700px) 45vw, 20vw" />
+          <Image src="/afhalen/inkom.webp" alt="De inkomhal van LOTHUUS met glasdeuren en een kroonluchter" width={840} height={1120} sizes="(max-width: 700px) 44vw, (max-width: 1200px) 27vw, 315px" />
+          <Image src="/afhalen/piano.webp" alt="De vleugelpiano in LOTHUUS" width={840} height={1120} sizes="(max-width: 700px) 40vw, (max-width: 1200px) 22vw, 260px" />
         </div>
-      </div>
+      </section>
     </main>
   </div>;
 }
