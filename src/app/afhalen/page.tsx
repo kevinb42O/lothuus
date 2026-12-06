@@ -53,7 +53,7 @@ export default function PickupPage() {
           <h2 id="pickup-visit-title">Kijk gerust even binnen</h2>
           <p>Misschien vind je naast je aankoop nog andere schatten in de kamers van LOTHUUS. Zelfs mijn dressing is tijdelijk een winkeltje geworden.</p>
           <p>In de lente van 2027 opent de vintage-loft met vaste openingsdagen. Tot dan ontvang ik je graag op afspraak.</p>
-          <p>Als je dat leuk vindt, speel ik ook een live mini-concertje. Ik ben bovenal componiste, pianiste en zangeres.</p>
+          <p>Als je dat leuk vindt, speel ik ook een live mini-concertje. Mijn grootste passie blijft trouwens nog steeds muziek: componeren, piano spelen en zingen.</p>
           <Link className="text-link" href={collectionHref}><ArrowLeft size={16} aria-hidden="true" />Terug naar de collectie</Link>
         </div>
         <div className="pickup-visit-photos">
