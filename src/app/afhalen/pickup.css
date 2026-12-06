@@ -24,7 +24,7 @@
 }
 .pickup-intro h1 {
   margin: 0;
-  font: 650 clamp(2.5rem, 4.9vw, 4.1rem)/1.02 var(--font-sans), sans-serif;
+  font: 650 clamp(2.5rem, 3.9vw, 3.625rem)/1.02 var(--font-sans), sans-serif;
   letter-spacing: -.04em;
 }
 .pickup-intro h1 span { display: block; color: var(--saved); font: inherit; letter-spacing: inherit; margin-top: .13em; }
