@@ -22,9 +22,9 @@ export default function PickupPage() {
     <main>
       <section className="pickup-intro" aria-labelledby="pickup-title">
         <div className="pickup-intro-copy">
-          <h1 id="pickup-title">Kom mo gezellig bie mien <em>THUUS in LO</em></h1>
+          <h1 id="pickup-title">Kom mo gezellig<br />bie mien <span>THUUS in LO</span></h1>
           <p>Ik ontvang je graag bij LOTHUUS om je bestelling op te halen. Er staat koffie of thee voor je klaar.</p>
-          <a className="text-link" href="#afhaalafspraak">Praktische info voor je bezoek <ArrowDown size={16} aria-hidden="true" /></a>
+          <a className="text-link" href="#afhaalafspraak">Afhalen en route <ArrowDown size={16} aria-hidden="true" /></a>
         </div>
         <div className="pickup-intro-photo">
           <Image src="/afhalen/koffie.webp" alt="Koffie aan tafel bij LOTHUUS" fill preload sizes="(max-width: 700px) 92vw, (max-width: 1200px) 43vw, 520px" />
@@ -50,7 +50,7 @@ export default function PickupPage() {
 
       <section className="pickup-visit" aria-labelledby="pickup-visit-title">
         <div className="pickup-visit-copy">
-          <h2 id="pickup-visit-title">Kijk gerust even <em>binnen</em></h2>
+          <h2 id="pickup-visit-title">Kijk gerust even binnen</h2>
           <p>Misschien vind je naast je aankoop nog andere schatten in de kamers van LOTHUUS. Zelfs mijn dressing is tijdelijk een winkeltje geworden.</p>
           <p>In de lente van 2027 opent de vintage-loft met vaste openingsdagen. Tot dan ontvang ik je graag op afspraak.</p>
           <p>Als je dat leuk vindt, speel ik ook een live mini-concertje. Ik ben bovenal componiste, pianiste en zangeres.</p>

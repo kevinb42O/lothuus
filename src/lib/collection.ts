@@ -22,7 +22,7 @@ export function photoVariant(src: string, size: 'thumb' | 'grid' | 'detail') {
 }
 
 export const pickupCollectionHash = "#afhalen-in-collectie";
-export const pickupCollectionHashes = [pickupCollectionHash, `${pickupCollectionHash}-2`] as const;
+export const pickupCollectionHashes = [pickupCollectionHash, `${pickupCollectionHash}-2`, `${pickupCollectionHash}-3`] as const;
 
 export function isPickupCollectionHash(hash: string) {
   return pickupCollectionHashes.some(anchor => anchor === hash);

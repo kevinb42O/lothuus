@@ -45,7 +45,7 @@ test('empty collections, removed selections, invalid ratios and extreme anchors 
 
 test('products fill the row beside the pickup card and avoid it when a portrait opens', () => {
   const ids = Array.from({ length: 60 }, (_, i) => String(i));
-  const card = { row: 8, span: 3, height: 184 };
+  const card = { row: 8, column: 0, span: 3, height: 184 };
   const rest = collectionLayout(ids, 6, null, 140, 10, [card]);
   assert.equal(rest.insertionOffsets[0], 8 * 150);
   assert.equal(rest.cells[48].y, rest.insertionOffsets[0]);
@@ -64,20 +64,28 @@ test('products fill the row beside the pickup card and avoid it when a portrait 
   }
 });
 
-test('both pickup cards reserve space while nearby products expand', () => {
-  const ids = Array.from({ length: 240 }, (_, i) => String(i));
-  for (const columns of [2, 3, 6, 8]) {
-    const cards = [8, 24].map(row => ({ row, span: Math.min(3, columns), height: 140 }));
-    for (const row of [7, 8, 9, 23, 24, 25]) {
-      const index = row * columns;
+test('three staggered pickup cards reserve space while nearby products expand', () => {
+  const ids = Array.from({ length: 404 }, (_, i) => String(i));
+  for (const columns of [2, 3, 4, 6, 8]) {
+    const span = Math.min(3, columns);
+    const right = columns - span;
+    const cards = [
+      { row: 8, column: 0, span, height: 140 },
+      { row: 23, column: Math.floor(right / 2), span, height: 140 },
+      { row: 39, column: right, span, height: 140 },
+    ];
+    for (const card of cards) for (const offset of [-1, 0, 1]) {
+      const row = card.row + offset;
+      const index = row * columns + card.column;
       const { cells, insertionOffsets, height } = collectionLayout(ids, columns,
-        { id: ids[index], column: 0, row, aspectRatio: .65 }, 104, 7, cards);
-      assert.equal(insertionOffsets.length, 2);
-      assert.ok(insertionOffsets[0] + cards[0].height + 7 <= insertionOffsets[1]);
+        { id: ids[index], column: card.column, row, aspectRatio: .65 }, 104, 7, cards);
+      assert.equal(insertionOffsets.length, 3);
       cards.forEach((card, i) => {
         const y = insertionOffsets[i];
         assert.ok(y + card.height <= height);
-        for (const tile of cells.filter(tile => tile.column < card.span)) {
+        if (i > 0) assert.ok(insertionOffsets[i - 1] + cards[i - 1].height + 7 <= y);
+        const sharingColumns = cells.filter(tile => tile.column < card.column + card.span && tile.column + tile.span > card.column);
+        for (const tile of sharingColumns) {
           assert.ok(tile.y + tile.height + 7 <= y + .001 || tile.y >= y + card.height + 7 - .001);
         }
       });

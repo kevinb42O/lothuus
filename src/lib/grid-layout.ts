@@ -3,7 +3,7 @@ export type GridCell = { id: string; column: number; row: number; span: number; 
 export const captionHeight = 84;
 
 /** Pack into column intervals, including directly below a non-square photograph. */
-export function collectionLayout(ids: string[], columns: number, active: ActiveCell | null, cell = 140, gap = 10, insertions: readonly { row: number; span: number; height: number }[] = []) {
+export function collectionLayout(ids: string[], columns: number, active: ActiveCell | null, cell = 140, gap = 10, insertions: readonly { row: number; column: number; span: number; height: number }[] = []) {
   const pitch = cell + gap;
   const valid = active && ids.includes(active.id) ? active : null;
   const intervals: { start: number; end: number }[][] = Array.from({ length: columns }, () => []);
@@ -22,12 +22,13 @@ export function collectionLayout(ids: string[], columns: number, active: ActiveC
   let insertionBottom = -gap;
   const insertionOffsets = insertions.map(insertion => {
     let y = Math.max(insertion.row * pitch, insertionBottom + gap);
-    if (selected && selected.column < insertion.span && selected.y < y + insertion.height + gap
-      && selected.y + selected.height + gap > y) {
+    const endColumn = insertion.column + insertion.span;
+    if (selected && selected.column < endColumn && selected.column + selected.span > insertion.column
+      && selected.y < y + insertion.height + gap && selected.y + selected.height + gap > y) {
       y = selected.y + selected.height + gap;
     }
     insertionBottom = y + insertion.height;
-    for (let column = 0; column < insertion.span; column++) {
+    for (let column = insertion.column; column < endColumn; column++) {
       intervals[column].push({ start: y, end: insertionBottom + gap });
       intervals[column].sort((a, b) => a.start - b.start);
     }

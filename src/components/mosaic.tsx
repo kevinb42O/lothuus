@@ -288,9 +288,9 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
             style={{
               width: pickup.span * (cell + gap) - gap,
               height: pickup.height,
-              '--elastic-shift': `var(--elastic-${Math.floor(pickup.span / 2)}, 0px)`,
+              '--elastic-shift': `var(--elastic-${pickup.column + Math.floor(pickup.span / 2)}, 0px)`,
             } as CSSProperties}
-            animate={{ y: layout.insertionOffsets[pickupIndex] }}
+            animate={{ x: pickup.column * (cell + gap), y: layout.insertionOffsets[pickupIndex] }}
             transition={changing ? filterMovement : movement}><PickupCard hash={pickup.hash} /></TileFrame>,
           tile,
         ];

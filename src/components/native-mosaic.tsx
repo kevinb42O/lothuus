@@ -48,7 +48,7 @@ export function NativeMosaic({objects,filterKey,focused,saved,onToggle,onOpen}:P
         </div>;
         const pickup = pickups.find(pickup => pickup.beforeIndex === index);
         if (!pickup) return [tile];
-        return [<div key={pickup.hash} className="mosaic-pickup" style={{ gridColumn: `span ${pickup.span}`, height: pickup.height }}><PickupCard hash={pickup.hash} /></div>, tile];
+        return [<div key={pickup.hash} className="mosaic-pickup" style={{ gridColumn: `${pickup.column + 1} / span ${pickup.span}`, gridRow: pickup.row + 1, height: pickup.height }}><PickupCard hash={pickup.hash} /></div>, tile];
       })}
     </div>
     <p className="sr-only" aria-live="polite">{objects.length} objecten in de collectie.</p>
