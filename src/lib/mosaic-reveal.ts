@@ -2,7 +2,7 @@
  * If a very short viewport cannot fit it, the caption takes priority.
  */
 export function mosaicRevealDelta(top: number, height: number, viewportTop: number, viewportBottom: number) {
-  if (top + height > viewportBottom) return top + height - viewportBottom;
-  if (top < viewportTop && height <= viewportBottom - viewportTop) return top - viewportTop;
+  if (top + height > viewportBottom || height > viewportBottom - viewportTop) return top + height - viewportBottom;
+  if (top < viewportTop) return top - viewportTop;
   return 0;
 }

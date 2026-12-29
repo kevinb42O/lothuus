@@ -36,7 +36,7 @@ Uploads zijn maximaal 4 MB en 40 megapixels. De server bewaart de upload onder `
 
 Met `R2_DIRECT_DELIVERY=true` geven openbare fotoroutes na hun toegangscontrole een private, niet-cachebare redirect naar een ondertekende R2-link die 60 seconden geldig is. De bucket blijft privé. Eigenaarsfoto’s en de automatische terugval blijven via de server lopen. Zie [fotoverkeer en rollback](photo-delivery.md). De serverroute gebruikt een private browsercache met `no-cache` en een ETag per foto-ID en formaat. Iedere heraanvraag controleert eerst de eigenaar of actuele publicatiestatus; pas daarna kan een `304` de bestaande browserkopie hergebruiken zonder R2-read. Er is geen gedeelde CDN-cache voor privéfoto’s. Foto-ID’s worden bij nieuwe uploads aangemaakt en mogen niet met andere beeldinhoud worden overschreven.
 
-De 195 fotogroepen zijn als privéconcept overgezet: K1–K103, G1–G51 en H1–H41. Prijzen en ontbrekende inhoud zijn niet geschat. Alle 808 aangeleverde webfoto’s zijn bewaard, inclusief de extra’s van K012 en G029. De productfiche bevat maximaal acht geselecteerde foto’s; `sourcePhotos` bewaart de volledige importkeuze voor herstel in de editor. De oorspronkelijke openbare fotocatalogus blijft als bestaande referentie beschikbaar.
+De oorspronkelijke import van 195 fotogroepen omvatte 808 webfoto’s. De huidige broncatalogus staat in `src/lib/collection.json`. Een geïmporteerd concept kan oorspronkelijke foto’s op de website tonen. Een productfiche bevat maximaal acht geselecteerde foto’s. De volledige importkeuze blijft in `sourcePhotos` beschikbaar.
 
 Het hervatbare manifest staat lokaal in `.data/cloud-import.json` en in R2 op `lothuus-backups/imports/collection-2026-10-24.json`. `npm run collection:import` toont eerst een rapport; `npm run collection:import -- --apply` voert uit/hervat. Identiteiten worden herkend aan een vaste creation key; bestaande fiches worden niet opnieuw aangemaakt. De import gaat via bestaande Wrangler-rechten, zonder extra blijvende S3-credential.
 
@@ -44,7 +44,7 @@ Foto’s hebben geen automatische vervaldatum. Mislukte uploads kunnen ongekoppe
 
 ## Backups na verwijderen van de Worker
 
-De bestaande R2-backups blijven bewaard, inclusief `database/latest.json`, gedateerde snapshots met SHA-256 en het importarchief. De bewaartermijn voor `database/` is 45 dagen. De dagelijkse Cloudflare-planning is met de ongewenste Worker verwijderd en is **niet meer actief**. Een nieuwe geauthenticeerde scheduler moet bij het aansluiten van Vercel worden ingericht en getest; de aanwezigheid van oude snapshots betekent niet dat nieuwe backups automatisch plaatsvinden.
+De bestaande R2-backups blijven bewaard, inclusief `database/latest.json`, gedateerde snapshots met SHA-256 en het importarchief. De bewaartermijn voor `database/` is 45 dagen. De dagelijkse Cloudflare-planning is met de ongewenste Worker verwijderd en is **niet meer actief**. De dagelijkse Vercel-job staat verderop beschreven. Controleer de recentste geslaagde uitvoering en herlees een snapshot om de werking te bevestigen.
 
 `npm run backup:verify` controleert de bestaande private backup via lokale Wrangler-toegang en herstelt deze in een nieuwe map onder `.backups/restore-test-*`, zonder productie te overschrijven. De uitgevoerde hersteltest controleerde 195 producten, 808 bronfotoverwijzingen, 809 mediaregistraties en het permanente nummerregister. Foto's zelf blijven in de aparte mediabucket en zijn geen tweede onafhankelijke mediakopie. Auth-wachtwoorden en serverkeys zitten niet in het database-snapshot.
 
@@ -54,17 +54,17 @@ De bestaande R2-backups blijven bewaard, inclusief `database/latest.json`, gedat
 2. Stel de servervariabelen uit `.env.example` in via Vercel Environment Variables. Gebruik productiegegevens alleen voor Production; geef niet automatisch elke pull-request-preview toegang tot de echte database. Commit nooit `.env.local`, `.dev.vars`, sleutels of klantbackups.
 3. Supabase Auth/Postgres en R2 blijven de bestaande diensten. Maak voor Vercel bucket-beperkte R2 S3-credentials; de lokale Wrangler OAuth is geen productiecredential voor Vercel.
 4. Koppel het domein aan Vercel zodra het geregistreerd is. Stel `APP_ORIGIN` op de exacte browser-origin in en test HTTPS, inloggen, wachtwoord wijzigen, privéfoto's, opslaan en uitloggen.
-5. Richt de dagelijkse backup opnieuw in. Test een nieuwe snapshot en `npm run backup:verify` voordat automatisch herstel als operationeel wordt beschouwd.
+5. Controleer de dagelijkse backup via de Vercel-job. Test een nieuwe snapshot en `npm run backup:verify` voordat automatisch herstel als operationeel wordt beschouwd.
 
 De multipart-uploadroute en de producteditor hanteren 4 MB per foto, met ruimte voor multipart-headers onder Vercels request-bodylimiet van 4,5 MB. Grotere uploads worden vóór verzending geweigerd met een duidelijke melding. Voor bestanden boven 4 MB is een directe R2-upload met ondertekende URL en serverfinalisatie nodig. Zie [Vercel Function limits](https://vercel.com/docs/functions/limitations).
 
 Validatie: `npm test`, `npm run typecheck` en `npm run build`. Geen Workers-adapter, Workers-deployscript of Cloudflare-applicatieconfiguratie is nodig.
 
-## Resterend voor publieke lancering
+## Controle bij een uitrol
 
-- Domein lothuus.be registreren. Daarna DNS volgens Vercel instellen en `www.lothuus.be` aan het Vercel-project koppelen, HTTPS controleren en de gewenste apex-redirect instellen. De Supabase Site URL staat al op `https://www.lothuus.be`; voeg bij de toekomstige mailflow alleen exacte benodigde redirects toe.
-- E-maildienst/SMTP, geverifieerd verzenddomein, SPF/DKIM/DMARC, bezorgstatus en retries en wachtwoordherstel aansluiten en testen. De uitbox bevat nu alleen voorbeelden; er wordt geen echte mail verzonden.
-- Bank- en contactgegevens en toepasselijke voorwaarden/privacytekst invullen. Publieke reserveringsaanvragen en directe betaalinstructies staan uit tijdens de inrichting. Pas activeren na controle van de volledige klantflow.
+- Controleer de domeinkoppeling, HTTPS, redirects, `APP_ORIGIN` en de toegestane Supabase-redirects voor deze omgeving.
+- Voor reservatiemails gebruikt de server `RESEND_API_KEY`, `RESEND_FROM`, een ontvanger en een geldig antwoordadres. De uitbox onderscheidt voorbeelden, wachtende, ingetrokken, aangeboden en mislukte berichten. Controleer de werkelijke aflevering afzonderlijk. Wachtwoordherstel loopt via het accountbeheer.
+- Controleer bankgegevens, contactgegevens en afspraken in **Instellingen**. Controleer afzonderlijk of reserveringsaanvragen en onmiddellijke betaalinstructies ingeschakeld zijn.
 
 ## Hartjes en populariteit — 25 oktober 2026
 

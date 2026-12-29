@@ -15,7 +15,14 @@ export function Dialog({ children, title, onClose, className = '', style, dismis
     const previousOverflow = document.body.style.overflow;
     dialog?.showModal();
     document.body.style.overflow = 'hidden';
-    return () => { dialog?.close(); document.body.style.overflow = previousOverflow; previous?.focus({ preventScroll: true }); };
+    return () => {
+      dialog?.close();
+      document.body.style.overflow = previousOverflow;
+      // The originating item may have disappeared while its detail was open.
+      const target = previous?.isConnected && !previous.matches(':disabled') ? previous
+        : document.querySelector<HTMLElement>('dialog[open] .close-dialog') ?? document.querySelector<HTMLElement>('.selection-button');
+      target?.focus({ preventScroll: true });
+    };
   }, []);
   return <dialog ref={ref} className={`dialog ${className} ${closing ? 'is-closing' : ''}`} style={style} aria-label={title}
     onAnimationEnd={event => { if (closing && event.target === event.currentTarget) onClose(); }}

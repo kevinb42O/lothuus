@@ -9,14 +9,14 @@ import { isPickupCollectionHash } from '@/lib/collection';
 import { ENTRY_VIDEO_SIZE, entryVideoProjection, entryVideoSource } from '@/lib/entry-video';
 
 /** A recorded camera take; the transparent doorway exposes the current live collection. */
-export function DoorwayHero({ children }: { children: ReactNode }) {
+export function DoorwayHero({ children, onArrival }: { children: ReactNode; onArrival?: () => void }) {
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null), photoWall = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null);
   const atlas = useRef<EntryPhotoWall | null>(null), progress = useRef(0);
   const sourceSize = useRef(ENTRY_VIDEO_SIZE.desktop as { width: number; height: number });
   const viewport = useRef({ width: 1440, height: 900 });
   const finished = useRef(false), userPaused = useRef(false);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'skipped'>('loading');
+  const [status, setStatus] = useState<'boot' | 'loading' | 'ready' | 'error'>('boot');
   const [paused, setPaused] = useState(false), [arrived, setArrived] = useState(false);
   const [loadProgress, setLoadProgress] = useState(.04), [attempt, setAttempt] = useState(0);
 
@@ -58,18 +58,20 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
   const finish = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
-    video.current?.pause();
+    if (video.current?.hasAttribute('src')) video.current.pause();
     paint(1);
     root.current?.classList.add('house-entry-arrived');
     if (world.current) world.current.style.transform = 'none';
     setArrived(true); setPaused(false);
-  }, [paint]);
+    onArrival?.();
+    if (root.current?.contains(document.activeElement)) {
+      world.current?.querySelector<HTMLElement>('#collectie')?.focus({ preventScroll: true });
+    }
+  }, [onArrival, paint]);
 
   useLayoutEffect(() => {
-    if (isPickupCollectionHash(window.location.hash)) {
-      setStatus('skipped');
-      finish();
-    }
+    const hash = window.location.hash;
+    if (hash === '#collectie' || hash === '#collectie-info' || hash === '#huis' || isPickupCollectionHash(hash)) finish();
   }, [finish]);
 
   useEffect(() => {
@@ -102,15 +104,16 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
   }, [arrived, paint, prepareWall]);
 
   useEffect(() => {
-    const movie = video.current!;
-    if (finished.current) return;
+    const movie = video.current;
+    if (!movie || finished.current || arrived) return;
     const restoration = history.scrollRestoration;
     history.scrollRestoration = 'manual';
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    let active = true, started = false, frame = 0, fallbackFrame = 0;
+    let active = true, started = false, failed = false, frame = 0, fallbackFrame = 0;
     const resize = () => {
-      const rect = stage.current!.getBoundingClientRect();
+      if (!active || !stage.current || finished.current) return;
+      const rect = stage.current.getBoundingClientRect();
       viewport.current = { width: rect.width, height: rect.height };
       const source = sourceSize.current;
       const cover = Math.max(rect.width / source.width, rect.height / source.height);
@@ -122,70 +125,73 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
     const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(stage.current!);
     const advance = (seconds: number) => paint(houseEntryTiming(Math.min(1, seconds / HOUSE_ENTRY_DURATION)));
     const nextFrame = (_now: number, metadata: VideoFrameCallbackMetadata) => {
-      if (!active || finished.current) return;
+      if (!active || failed || finished.current) return;
       advance(metadata.mediaTime);
       frame = movie.requestVideoFrameCallback(nextFrame);
     };
     const fallback = () => {
-      if (!active || finished.current) return;
+      if (!active || failed || movie.paused || finished.current || userPaused.current || document.hidden) return;
       advance(movie.currentTime);
       fallbackFrame = requestAnimationFrame(fallback);
     };
+    const playing = () => {
+      if (typeof movie.requestVideoFrameCallback === 'function') return;
+      cancelAnimationFrame(fallbackFrame);
+      fallback();
+    };
     const play = () => {
-      if (document.hidden || finished.current || userPaused.current) return;
+      if (!active || failed || document.hidden || finished.current || userPaused.current) return;
       void movie.play().catch(() => { if (active && !finished.current) { userPaused.current = true; setPaused(true); } });
     };
     const ready = () => {
-      if (!active || started || finished.current) return;
+      if (!active || started || failed || finished.current) return;
       started = true; setLoadProgress(1); setStatus('ready');
       if (typeof movie.requestVideoFrameCallback === 'function') frame = movie.requestVideoFrameCallback(nextFrame);
-      else fallbackFrame = requestAnimationFrame(fallback);
       play();
     };
     const loading = () => {
-      if (movie.buffered.length && Number.isFinite(movie.duration))
+      if (!started && !failed && movie.buffered.length && Number.isFinite(movie.duration))
         setLoadProgress(Math.max(.04, Math.min(1, movie.buffered.end(movie.buffered.length - 1) / movie.duration)));
     };
-    const error = () => { if (active && !finished.current) setStatus('error'); };
+    const error = () => { if (active && !finished.current) { failed = true; movie.pause(); setStatus('error'); } };
     const visibility = () => { if (document.hidden) movie.pause(); else if (started) play(); };
     const motion = () => { if (reduced.matches) finish(); };
     const jump = (event: MouseEvent) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href="#collectie"]') : null;
       if (!link || finished.current) return;
-      event.preventDefault(); finish(); history.replaceState(null, '', '#collectie');
-      if (link.classList.contains('skip-link')) world.current?.querySelector<HTMLElement>('#collectie')?.focus({ preventScroll: true });
+      event.preventDefault(); finish(); history.replaceState(history.state, '', '#collectie');
+      world.current?.querySelector<HTMLElement>('#collectie')?.focus({ preventScroll: true });
     };
     movie.addEventListener('canplay', ready); movie.addEventListener('progress', loading);
+    movie.addEventListener('playing', playing);
     movie.addEventListener('error', error); movie.addEventListener('ended', finish);
     document.addEventListener('visibilitychange', visibility); document.addEventListener('click', jump);
     reduced.addEventListener('change', motion);
-    if (reduced.matches) finish();
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (reduced.matches || connection?.saveData) finish();
     else {
-      const mobile = window.innerWidth / window.innerHeight < 1.25 || window.innerWidth < 700 || matchMedia('(pointer: coarse)').matches;
+      const mobile = window.innerHeight > window.innerWidth;
       sourceSize.current = ENTRY_VIDEO_SIZE[mobile ? 'mobile' : 'desktop'];
       resize();
       movie.muted = true;
-      setStatus('loading'); setLoadProgress(.04);
+      userPaused.current = false;
+      setPaused(false); setStatus('loading'); setLoadProgress(.04);
       movie.src = entryVideoSource(navigator, mobile);
       movie.load();
     }
     return () => {
-      active = false; movie.pause();
+      active = false;
       if (frame) movie.cancelVideoFrameCallback(frame);
       cancelAnimationFrame(fallbackFrame); resizeObserver.disconnect();
       movie.removeEventListener('canplay', ready); movie.removeEventListener('progress', loading);
+      movie.removeEventListener('playing', playing);
       movie.removeEventListener('error', error); movie.removeEventListener('ended', finish);
       document.removeEventListener('visibilitychange', visibility); document.removeEventListener('click', jump);
       reduced.removeEventListener('change', motion); history.scrollRestoration = restoration;
-      movie.removeAttribute('src'); movie.load();
+      if (movie.hasAttribute('src')) { movie.pause(); movie.removeAttribute('src'); movie.load(); }
     };
-  }, [attempt, finish, paint, prepareWall]);
-
-  useEffect(() => {
-    if (!arrived || !video.current) return;
-    video.current.removeAttribute('src'); video.current.load();
-  }, [arrived]);
+  }, [arrived, attempt, finish, paint, prepareWall]);
 
   function togglePause() {
     const next = !userPaused.current;
@@ -195,7 +201,8 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
   }
 
   return <div ref={root} className={`house-entry-experience house-entry-video house-entry-pinned house-entry-auto${arrived ? ' house-entry-arrived' : ''}`}>
-    {status !== 'skipped' && <div className={`house-entry-loader ${status === 'ready' || arrived ? 'is-complete' : ''}`} aria-hidden={status === 'ready' || arrived} inert={status === 'ready' || arrived}>
+    <h1 className="sr-only">LOTHUUS Vintage</h1>
+    {!arrived && <><div className={`house-entry-loader ${status === 'ready' ? 'is-complete' : ''}`} aria-hidden={status === 'ready'} inert={status === 'ready'}>
       <HouseEntryWordmark />
       <div className="house-entry-loader-identity">
         <span className="house-entry-logo-space" aria-hidden="true" />
@@ -204,19 +211,19 @@ export function DoorwayHero({ children }: { children: ReactNode }) {
         <span className="sr-only" role="status">{status === 'error' ? 'De introductie kon niet worden geladen.' : status === 'ready' ? 'De introductie is klaar.' : 'De introductie wordt geladen…'}</span>
         {status === 'error' && <div className="house-entry-loader-error"><p>De introductie kon niet worden geladen.</p><button onClick={() => setAttempt(value => value + 1)}>Probeer opnieuw <RotateCcw size={14} /></button></div>}
       </div>
-      <a className="house-entry-loader-skip" href="#collectie">Naar de collectie <ArrowDown size={13} /></a>
-    </div>}
-    <div className="house-entry-track"><section ref={stage} className={`house-entry-stage ${status === 'ready' ? 'is-ready' : ''}`} aria-label="Welkom bij LOTHUUS Vintage — een reis door de voordeur" inert={arrived}>
+      {status === 'boot' ? <a className="house-entry-loader-skip" href="/afhalen">Afhalen en contact</a>
+        : <a className="house-entry-loader-skip" href="#collectie">Naar de collectie <ArrowDown size={13} /></a>}
+    </div>
+    <div className="house-entry-track"><section ref={stage} className={`house-entry-stage ${status === 'ready' ? 'is-ready' : ''}`} aria-label="Welkom bij LOTHUUS Vintage — een reis door de voordeur">
       <div ref={photoWall} className="house-entry-photo-wall" aria-hidden="true" />
       <video ref={video} className="house-entry-movie" muted playsInline preload="auto" disablePictureInPicture aria-hidden="true" />
-      <h1 className="sr-only">LOTHUUS Vintage</h1>
-      {status === 'ready' && !arrived && <>
+      {status === 'ready' && <>
         <button className={`house-entry-playback ${paused ? 'is-paused' : ''}`} onClick={togglePause} aria-label={paused ? 'Hervat de camerarit' : 'Pauzeer de camerarit'} aria-pressed={paused}>
           <span className="house-entry-pause-symbol" aria-hidden="true">{paused ? <Play size={28} strokeWidth={1.5} /> : <Pause size={28} strokeWidth={1.5} />}</span>
         </button>
         <div className="house-entry-flight-controls"><a href="#collectie">Overslaan <ArrowDown size={13} /></a></div>
       </>}
-    </section></div>
-    <div ref={world} className="house-entry-world">{children}</div>
+    </section></div></>}
+    <div ref={world} className="house-entry-world" inert={!arrived}>{children}</div>
   </div>;
 }

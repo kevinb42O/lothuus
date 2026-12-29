@@ -11,7 +11,8 @@ export function detailLayout(ratio: number, viewport: { width: number; height: n
     return { mode: 'photo' as const, width, photoWidth: width, photoHeight: width / aspect };
   }
   if (mobile) {
-    return { mode: 'stacked' as const, width: available, photoWidth: available, photoHeight: available / aspect };
+    const photoHeight = Math.min(available / aspect, availableHeight * .48);
+    return { mode: 'stacked' as const, width: available, photoWidth: photoHeight * aspect, photoHeight };
   }
   const textWidth = Math.max(340, available * .45);
   const maxPhotoHeight = Math.max(1, availableHeight - chromeHeight);

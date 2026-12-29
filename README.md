@@ -4,14 +4,14 @@ A Dutch editorial website with a spatially packed, spring-animated vintage archi
 
 ## Run
 
-Requires Node.js 22.13 or later (Node 24 recommended). The local backend uses built-in SQLite.
+Use Node.js 24 as specified in `package.json`. The local backend uses built-in SQLite.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000. For production, run `npm run build` then `npm start`.
+Open [the local site](http://localhost:3000). A production build uses the configured online backend. Running `npm start` with only local SQLite settings returns a storage error.
 
 ## Verify
 
@@ -28,7 +28,7 @@ Grid layout tests expand every product across 3/4/6/8 columns, checking portrait
 - `src/lib/grid-layout.ts`: footprint reservation and compact collection layout.
 - `src/components/mosaic.tsx`: responsive measurement, hover intent, touch and keyboard input, and Motion spring animation.
 - `src/lib/collection.json`: independent structured catalogue and per-image source information.
-- `src/components/lothuus.tsx`: editorial page, filters, detail experience, persistent favourites, and local enquiry download.
+- `src/components/lothuus.tsx` and `reservation.tsx` handle filters, product details, saved favourites and checkout.
 - `src/components/dialog.tsx`: native accessible dialog and focus restoration.
 - `src/app/globals.css`: visual system and responsive/reduced-motion rules.
 - `DESIGN.md` and `PRODUCT.md`: durable design decisions and content boundaries.
@@ -43,17 +43,17 @@ The collection also uses symmetrical outer-column scroll lag, inspired by [Codro
 
 ## Supplied LOTHUUS collection
 
-The WeTransfer delivery of 23 October 2026 contains 195 product folders and 808 photographs: 103 ceramics, 51 glass and 41 wood/rattan/bamboo objects. Each folder is one product, with photographs sorted numerically; the first photograph appears in the grid and all photographs are available in the detail dialog. Material filters follow the supplied folders. The full grid interleaves the three materials.
+The first delivery on 23 October 2026 contained 195 folders and 808 photographs. The checked-in `src/lib/collection.json` contains 297 source groups and 1,211 photos across six materials. The live catalogue combines eligible source groups with published inventory. Its count changes as products are added or archived.
 
-Regenerate the catalogue and optimized, auto-oriented WebP images with `node scripts/import-collection.mjs`. Optionally pass a different source folder as its first argument. Originals remain in the WeTransfer folder; site images live in `public/collection/` and the catalogue in `src/lib/collection.json`. Source folder mappings are retained in each record. References K001/G001/H001 are provisional import identifiers, not confirmed inventory numbers. Titles are neutral material labels; prices, periods and other unsupplied details remain blank. These photo records support favourites and enquiries, but cannot be reserved until configured as published inventory in the owner dashboard. The former museum sample photographs have been removed.
+The source images live in `public/collection/`. A folder reference such as K001 identifies the import. The dashboard assigns the inventory number separately. For imported drafts, original public photos can remain visible and reservable while new text and uploads are private. See [the owner guide](docs/owner-guide.md) for publication and price confirmation.
 
 ## Owner dashboard and deployment
 
 The site is intended for **Vercel**, using standard Next.js and Node 24. Import this GitHub repository in Vercel with the default Next.js build (`npm run build`). Cloudflare is used only for private **R2 photo storage**, not application hosting. The previously created Worker has been deleted and its deployment adapter/configuration removed.
 
-`/admin` uses Supabase Auth and server-only Postgres access. The owner can change their password in Settings; there is no public registration. The existing database contains 195 private imported drafts with all 808 source photographs referenced in R2. Secrets and production data are excluded from Git.
+`/admin` uses Supabase Auth and server-only Postgres access. The owner can change their password in Settings. Secrets and production data are excluded from Git.
 
-See [production setup and remaining deployment work](docs/production.md) and [.env.example](.env.example) for Vercel environment variables, bucket-scoped R2 S3 credentials, upload platform limits and backup scheduling. **Vercel has not been deployed/configured yet.** Large-photo direct upload and a replacement daily backup schedule must be completed when connecting Vercel. Email delivery and password-recovery email are a subsequent setup step; the outbox currently contains previews only.
+See [production configuration](docs/production.md) and [.env.example](.env.example) for deployment settings. With delivery configured, reservation messages can be sent via Resend. Check the outbox for each message’s state. Leave mail credentials unset in local tests.
 
 Read [the Dutch owner guide](docs/owner-guide.md) for everyday use. [Backend setup](docs/backend-setup.md) documents the isolated SQLite development/test adapter. Local SQLite is never a production fallback. `npm run owner:setup` changes only that local test account; it does not change Supabase Auth.
 

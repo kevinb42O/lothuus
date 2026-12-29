@@ -1,4 +1,4 @@
-export type UpdateTarget = 'items' | 'visitors' | 'hearts';
+export type UpdateTarget = 'items' | 'visitors' | 'hearts' | 'reservations';
 export type WorkspaceUpdate = {
   id: string;
   date: string;

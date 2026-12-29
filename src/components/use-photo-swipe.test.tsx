@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { act, useRef, type PointerEvent } from 'react';
+import { act, type PointerEvent } from 'react';
 import { setupDom } from '../test/dom';
 
 test('photos track the finger before release, flick with recent velocity, resist edges and recover from failed loading', async () => {
@@ -12,9 +12,8 @@ test('photos track the finger before release, flick with recent velocity, resist
   const choices: number[] = [];
   let rejectChoice: ((ok: boolean) => void) | undefined;
   function Harness({ count = 3 }: { count?: number }) {
-    const frame = useRef<HTMLDivElement>(null);
-    swipe = usePhotoSwipe(0, count, index => { choices.push(index); return new Promise(resolve => { rejectChoice = resolve; }); }, frame);
-    return <div ref={frame} />;
+    swipe = usePhotoSwipe(0, count, index => { choices.push(index); return new Promise(resolve => { rejectChoice = resolve; }); });
+    return <div />;
   }
   const target = { getBoundingClientRect: () => ({ width: 400 }), setPointerCapture() {}, closest: () => null };
   const event = (x: number, timeStamp: number, y = 100) => ({ clientX: x, clientY: y, timeStamp, pointerId: 1, isPrimary: true, button: 0, target, currentTarget: target }) as unknown as PointerEvent<HTMLDivElement>;
@@ -27,7 +26,7 @@ test('photos track the finger before release, flick with recent velocity, resist
       frame.dispatchEvent(event);
       return event.defaultPrevented;
     };
-    assert.equal(touchMove(1), true, 'single-finger motion over the photo must block native scrolling');
+    assert.equal(touchMove(1), false, 'vertical one-finger scrolling must remain possible');
     assert.equal(touchMove(2), false, 'two-finger pinch remains native');
     const outsideMove = new ui.dom.window.Event('touchmove', { bubbles: true, cancelable: true });
     Object.defineProperty(outsideMove, 'touches', { value: [{}] });
@@ -66,17 +65,16 @@ test('photos track the finger before release, flick with recent velocity, resist
     assert.equal(swipe.position.get() + 0, 0, 'pure vertical movement does not move the photo');
     swipe.handlers.onPointerMove(event(100, 1340, 200));
     swipe.handlers.onPointerUp(event(100, 1360, 200));
-    assert.deepEqual(choices, [1, 1], 'initial vertical drift must not lose a later horizontal swipe on the photo');
-    await act(async () => { rejectChoice!(false); await Promise.resolve(); });
+    assert.deepEqual(choices, [1], 'a vertical scroll that drifts horizontally never changes photos');
     swipe.handlers.onPointerDown(event(300, 1400));
     swipe.handlers.onPointerMove(event(200, 1700));
     swipe.handlers.onPointerUp(event(200, 1800));
-    assert.deepEqual(choices, [1, 1, 1], 'a deliberate quarter-screen drag advances even without flick velocity');
+    assert.deepEqual(choices, [1, 1], 'a deliberate quarter-screen drag advances even without flick velocity');
     await act(async () => { rejectChoice!(false); await Promise.resolve(); });
     swipe.handlers.onPointerDown(event(300, 1900));
     swipe.handlers.onPointerMove(event(255, 2300));
     swipe.handlers.onPointerUp(event(255, 2500));
-    assert.deepEqual(choices, [1, 1, 1, 1], 'a slow 45px swipe is enough; a large screen fraction is not required');
+    assert.deepEqual(choices, [1, 1, 1], 'a slow 45px swipe is enough; a large screen fraction is not required');
     await act(async () => root.render(<Harness count={1} />));
     assert.equal(touchMove(1), false, 'a single-photo object must not block native scrolling');
   } finally {

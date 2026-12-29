@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, BarChart3, LockKeyhole, ChevronDown, ChevronLeft, ChevronRight, Clock3, Monitor, RefreshCw } from 'lucide-react';
+import { Activity, BarChart3, ChevronDown, ChevronLeft, ChevronRight, Clock3, Monitor, RefreshCw } from 'lucide-react';
 import { deviceNames, periods, type AnalyticsReport, type Period, type Point } from '@/lib/analytics/types';
 import { hasExtendedAnalytics } from '@/lib/hosting/access';
 import type { HostingPlan } from '@/lib/hosting/catalogue';
@@ -57,7 +57,7 @@ function Chart({ report, revision }: { report: AnalyticsReport; revision: number
     setActive(e.key === 'Home' ? 0 : e.key === 'End' ? points.length - 1 : Math.min(points.length - 1, Math.max(0, (active ?? 0) + (e.key === 'ArrowRight' ? 1 : -1))));
   }
   return <div className="av-chart-wrap">
-    <div ref={chart} className="av-chart" tabIndex={0} role="group" aria-roledescription="interactieve grafiek" aria-label={`Bezoeken ${rangeLabel(report)}. Gebruik de pijltjestoetsen om cijfers te bekijken.`} aria-describedby={`${id}-selection`} onKeyDown={keyboard} onFocus={() => { setFocused(true); setActive(0); }} onBlur={() => { setFocused(false); setActive(null); }} onPointerLeave={() => { if (!focused) setActive(null); }} onPointerMove={e => {
+    <div ref={chart} className="av-chart" tabIndex={0} role="group" aria-roledescription="interactieve grafiek" aria-label={`Bezoeken ${rangeLabel(report)}. Gebruik de pijltjestoetsen om cijfers te bekijken.`} aria-describedby={`${id}-selection`} onKeyDown={keyboard} onFocus={() => { setFocused(true); setActive(current => current ?? 0); }} onBlur={() => { setFocused(false); setActive(null); }} onPointerLeave={() => { if (!focused) setActive(null); }} onPointerMove={e => {
       if (e.pointerType === 'touch') return; const bounds = e.currentTarget.getBoundingClientRect();
       setActive(Math.min(points.length - 1, Math.max(0, Math.round(((e.clientX - bounds.left) / bounds.width * width - left) / (width - left - right) * (points.length - 1)))));
     }} onPointerDown={e => { if (e.pointerType === 'touch') { const bounds = e.currentTarget.getBoundingClientRect(); setActive(Math.min(points.length - 1, Math.max(0, Math.round(((e.clientX - bounds.left) / bounds.width * width - left) / (width - left - right) * (points.length - 1))))); } }}>
@@ -108,6 +108,7 @@ export function Visitors() {
         cache.current.clear(); setReport(null); shown.current = null;
         response = await fetch('/api/admin/analytics?period=7d', { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
       }
+      if (response.status === 401 && requestId === version.current) window.dispatchEvent(new window.Event('admin-session-expired'));
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'De bezoekerscijfers konden niet worden geladen.');
       if (!mounted.current || requestId !== version.current) return;
       setPlan(result.plan);
@@ -118,18 +119,10 @@ export function Visitors() {
   }, []);
   useEffect(() => {
     mounted.current = true; setTarget(document.getElementById('av-header-target')); void load('7d');
-    const revealNavigation = () => {
-      if (window.innerWidth > 700) return;
-      const button = document.querySelector<HTMLElement>('.a-sidebar nav button[aria-current="page"]');
-      const nav = button?.closest('nav'); if (!nav || !button) return;
-      const bounds = button.getBoundingClientRect(), parent = nav.getBoundingClientRect();
-      if (bounds.right > parent.right || bounds.left < parent.left) nav.scrollBy({ left: bounds.left - parent.left - 15, behavior: 'instant' });
-    };
-    revealNavigation(); window.addEventListener('resize', revealNavigation);
     let lastRefresh = 0;
     const refresh = () => { const now = Date.now(); if (!document.hidden && now - lastRefresh > 1000 && now - loadedAt.current >= 60000) { lastRefresh = now; void load(selection.current, 1, true); } };
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh);
-    return () => { mounted.current = false; ++version.current; current.current?.abort(); current.current = null; window.removeEventListener('resize', revealNavigation); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+    return () => { mounted.current = false; ++version.current; current.current?.abort(); current.current = null; window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [load]);
   const choose = (period: Period) => {
     if (!hasExtendedAnalytics(plan) && period !== '24h' && period !== '7d') return;
@@ -139,21 +132,22 @@ export function Visitors() {
     void load(period);
   };
   const refresh = () => { if (shown.current) shown.current = { ...shown.current, page: 1 }; void load(selection.current); };
-  const headingActions = <div className="av-header-actions"><span className="av-updated"><Clock3 size={15} aria-hidden="true" />{report ? `Bijgewerkt ${day.format(date(report.updatedAt))}, ${hour.format(date(report.updatedAt))}` : 'Bezoekers ophalen'}</span><button className="a-button" disabled={loading} onClick={refresh}><RefreshCw size={16} className={loading ? 'av-spinning' : ''} aria-hidden="true" />Vernieuwen</button></div>;
+  const headingActions = <div className="av-header-actions"><span className="av-updated"><Clock3 size={15} aria-hidden="true" />{report ? `Bijgewerkt ${day.format(date(report.updatedAt))}, ${hour.format(date(report.updatedAt))}` : error ? 'Geen cijfers geladen' : 'Bezoekers ophalen'}</span><button className="a-button" disabled={loading} onClick={refresh}><RefreshCw size={16} className={loading ? 'av-spinning' : ''} aria-hidden="true" />Vernieuwen</button></div>;
   return <div className="av-root" data-loading={loading}>
     {target && createPortal(headingActions, target)}
-    <div className="av-period"><span id="av-period-label">Periode</span><div className="av-period-options" role="group" aria-labelledby="av-period-label">{periods.map(([key, label]) => { const locked = !hasExtendedAnalytics(plan) && key !== '24h' && key !== '7d'; return <button key={key} aria-pressed={selected === key} aria-label={locked ? label + ', beschikbaar vanaf Pro' : label} title={locked ? 'Uitgebreide analytics zijn beschikbaar vanaf Pro' : undefined} disabled={locked} onClick={e => { choose(key); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced ? 'instant' : 'smooth' }); }}>{label}{locked && <LockKeyhole size={12} aria-hidden="true" />}</button>; })}</div>{!hasExtendedAnalytics(plan) && <p className="av-period-note">Op Free zijn periodes tot en met 7 dagen beschikbaar. Uitgebreide analytics zijn beschikbaar vanaf Pro.</p>}<div className="av-range"><span>{report ? `${selected === 'all' ? 'Sinds de meetstart' : selected === 'year' ? 'Dit jaar' : `Afgelopen ${periods.find(([key]) => key === selected)![1]}`} · ${rangeLabel(report)}` : `Afgelopen ${periods.find(([key]) => key === selected)![1]}`}</span><span className={`av-load-indicator ${loading ? 'is-loading' : ''}`} aria-hidden="true"><i /><i /><i /></span></div></div>
+    <div className="av-period"><span id="av-period-label">Periode</span><div className="av-period-options" role="group" aria-labelledby="av-period-label">{periods.filter(([key]) => hasExtendedAnalytics(plan) || key === '24h' || key === '7d').map(([key, label]) => {
+      return <button key={key} aria-pressed={selected === key} onClick={e => { choose(key); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced ? 'instant' : 'smooth' }); }}>{label}</button>; })}</div>{plan && !hasExtendedAnalytics(plan) && <p className="av-period-note">Langere periodes vanaf Pro.</p>}<div className="av-range"><span>{report ? `${selected === 'all' ? 'Sinds de meetstart' : selected === 'year' ? 'Dit jaar' : `Afgelopen ${periods.find(([key]) => key === selected)![1]}`} · ${rangeLabel(report)}` : `Afgelopen ${periods.find(([key]) => key === selected)![1]}`}</span><span className={`av-load-indicator ${loading ? 'is-loading' : ''}`} aria-hidden="true"><i /><i /><i /></span></div></div>
     <div className="sr-only" role="status">{loading ? 'Bezoekerscijfers laden.' : error ? '' : 'Bezoekerscijfers bijgewerkt.'}</div>
     {error && <div className="av-error" role="alert"><Activity size={19} aria-hidden="true" /><div><strong>De cijfers konden niet worden bijgewerkt</strong><p>{error}</p></div><button className="a-secondary" onClick={refresh}>Opnieuw proberen</button></div>}
     <AnimatePresence mode="wait" initial={false}>
-      {!report ? <motion.div key={`skeleton-${selected}`} initial={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .12 }}><Skeleton /></motion.div> :
+      {!report && error ? null : !report ? <motion.div key={`skeleton-${selected}`} initial={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .12 }}><Skeleton /></motion.div> :
         <motion.div key={`report-${selected}`} className={`av-report ${loading ? 'av-refreshing' : ''}`} aria-busy={loading} initial={reduced ? false : { opacity: .4, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .28, ease: [.16, 1, .3, 1] }}>
-          <section className="av-panel av-chart-panel" aria-labelledby="av-chart-title"><div className="av-panel-heading"><div><h2 id="av-chart-title"><BarChart3 size={21} strokeWidth={1.7} aria-hidden="true" />Bezoeken doorheen de tijd</h2><p>Het aantal websitebezoeken per {report.granularity === 'hour' ? 'uur' : report.granularity === 'month' ? 'maand' : 'dag'}.</p></div></div>
+          <section className="av-panel av-chart-panel" aria-labelledby="av-chart-title"><div className="av-panel-heading"><div><h2 id="av-chart-title"><BarChart3 size={21} strokeWidth={1.7} aria-hidden="true" />{number.format(report.total)} {report.total === 1 ? 'bezoek' : 'bezoeken'}</h2><p>{rangeLabel(report)} · per {report.granularity === 'hour' ? 'uur' : report.granularity === 'month' ? 'maand' : 'dag'}.</p></div></div>
             <Chart report={report} revision={revision} />
             {report.total === 0 && <p className="av-empty">{report.enabled ? 'Nog geen bezoeken in deze periode.' : 'De bezoekersmeting staat uit.'}</p>}
             <Details report={report} loading={loading} onPage={page => void load(selected, page, false, true)} />
           </section>
-          <section className="av-panel av-device-panel" aria-labelledby="av-device-title"><div className="av-panel-heading"><div><h2 id="av-device-title"><Monitor size={21} strokeWidth={1.7} aria-hidden="true" />Apparaten</h2><p>Gebruik dit om prioriteiten voor mobiele en desktopervaringen te bepalen.</p></div></div><div className="av-devices">{report.devices.filter(d => d.device === 'desktop' || d.device === 'mobile' || d.visits > 0).map(d => <div className="av-device" key={d.device}><strong>{deviceNames[d.device]}</strong><span className="av-device-count"><b>{number.format(d.visits)}</b> {d.visits === 1 ? 'sessie' : 'sessies'}</span><div className="av-track" aria-hidden="true"><motion.span initial={reduced ? false : { scaleX: 0 }} animate={{ scaleX: report.total ? d.visits / report.total : 0 }} transition={{ duration: reduced ? 0 : .6, ease: [.16, 1, .3, 1] }} /></div><span className="av-percentage">{report.total ? `${(d.visits / report.total * 100).toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : '—'}</span></div>)}</div></section>
+          <section className="av-panel av-device-panel" aria-labelledby="av-device-title"><div className="av-panel-heading"><div><h2 id="av-device-title"><Monitor size={21} strokeWidth={1.7} aria-hidden="true" />Apparaten</h2></div></div><div className="av-devices">{report.devices.filter(d => d.device === 'desktop' || d.device === 'mobile' || d.visits > 0).map(d => <div className="av-device" key={d.device}><strong>{deviceNames[d.device]}</strong><span className="av-device-count"><b>{number.format(d.visits)}</b> {d.visits === 1 ? 'bezoek' : 'bezoeken'}</span><div className="av-track" aria-hidden="true"><motion.span initial={reduced ? false : { scaleX: 0 }} animate={{ scaleX: report.total ? d.visits / report.total : 0 }} transition={{ duration: reduced ? 0 : .6, ease: [.16, 1, .3, 1] }} /></div><span className="av-percentage">{report.total ? `${(d.visits / report.total * 100).toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : '—'}</span></div>)}</div></section>
         </motion.div>}
     </AnimatePresence>
   </div>;

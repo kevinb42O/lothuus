@@ -4,7 +4,7 @@ import { displayProductTitle } from '@/lib/product-title';
 import { MosaicPhoto, prepareMosaicPhoto } from './mosaic-photo';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, type HTMLMotionProps } from 'motion/react';
 import { ArrowUpRight } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { categories, categoryLabel, type CollectionObject } from '@/lib/collection';
 import { HeartButton } from './heart-button';
 import { useElasticGrid } from './use-elastic-grid';
@@ -27,13 +27,14 @@ function TileFrame(props: HTMLMotionProps<'div'>) {
     transformTemplate={(_, transform) => `${transform === 'none' ? '' : transform} translateY(var(--elastic-shift, 0px))`} />;
 }
 
-export function Mosaic(props:Props){
+// Typing in checkout or opening a dialog should leave the photo wall alone.
+export const Mosaic = memo(function Mosaic(props:Props){
   const [native,setNative]=useState<boolean|null>(null);
   // Choose before mounting either grid. iOS never constructs the animated tiles.
   useEffect(()=>setNative(needsNativeGrid(navigator)),[]);
   if(native===null)return null;
   return native?<NativeMosaic {...props}/>:<AnimatedMosaic {...props}/>;
-}
+});
 
 function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen, saved, onToggle }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -92,6 +93,15 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
     return () => { observer.disconnect(); clearIntent(); clearPending(); window.removeEventListener('blur', settle); document.removeEventListener('visibilitychange', visibility); };
   }, [clearIntent, clearPending, settle]);
   useEffect(() => { settle(); }, [ids, settle]);
+  useEffect(() => {
+    if (!active) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+      settle();
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [active, settle]);
   const expandedCell = layout.cells.find(cell => cell.expanded);
   const revealing = useMosaicReveal(container, expandedCell, !!reduced, resetHover, clearIntent);
   const elastic = useElasticGrid(container, columns, !!reduced || changing, ids.join(','), resetHover, revealing);
@@ -193,7 +203,8 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
     // Anchor the expansion where the photo is NOW, including interrupted motion.
     const column = Math.max(0, Math.min(columns - 1, Math.floor((rect.left - bounds.left + rect.width / 2) / (cell + gap))));
     const row = Math.max(0, Math.floor((rect.top - bounds.top + rect.height / 2) / (cell + gap)));
-    setActive({ id, column, row, aspectRatio: image.naturalWidth / image.naturalHeight, maxPhotoHeight: Math.max(180, Math.min(620, window.innerHeight - 180)) });
+    // Reserve room for the sticky navigation, caption and reveal margins in landscape.
+    setActive({ id, column, row, aspectRatio: image.naturalWidth / image.naturalHeight, maxPhotoHeight: Math.max(120, Math.min(620, window.innerHeight - 200)) });
   }
 
   function pointerButton(id: string) {
@@ -236,8 +247,7 @@ function AnimatedMosaic({ objects: requestedObjects, filterKey, focused, onOpen,
       onPointerEnter={hoverObject}
       onPointerLeave={resetHover}
       onPointerCancel={settle}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) settle(); }}
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); settle(); } }}>
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) settle(); }}>
       <AnimatePresence initial={false}>
       {width > 0 && objects.flatMap((object, index) => {
         const position = layout.cells[index];

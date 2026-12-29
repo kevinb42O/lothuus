@@ -10,15 +10,31 @@ import './hearts.css';
 const statusLabel: Record<string,string> = { available: 'Beschikbaar', reserved: 'Gereserveerd', sold: 'Verkocht', archived: 'Gearchiveerd', missing: 'Niet meer gepubliceerd' };
 const dayLabel = (day: string) => new Intl.DateTimeFormat('nl-BE', {day:'numeric',month:'short'}).format(new Date(`${day}T12:00:00Z`));
 function Trend({ report }: { report: HeartReport }) {
-  const weekly = report.series.length > 90;
+  const chart = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(320);
+  useEffect(() => {
+    if (!chart.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(chart.current);
+    return () => observer.disconnect();
+  }, []);
+  const daysPerGroup = report.series.length * 11 <= width ? 1 :
+    Math.max(1, Math.ceil(report.series.length * 11 / (7 * Math.max(width, 120)))) * 7;
   const groups: HeartReport['series'] = [];
-  report.series.forEach((d,i)=>{ if (!weekly || i%7 === 0) groups.push({...d}); else { const g=groups.at(-1)!; g.added+=d.added; g.removed+=d.removed; g.ordered+=d.ordered; } });
+  report.series.forEach((day, i) => {
+    if (i % daysPerGroup === 0) groups.push({...day});
+    else {
+      const current = groups.at(-1)!;
+      current.added += day.added; current.removed += day.removed; current.ordered += day.ordered;
+    }
+  });
+  const groupedLabel = daysPerGroup === 1 ? 'Per dag' : daysPerGroup === 7 ? 'Per week' : `Per ${daysPerGroup / 7} weken`;
   const peak = Math.max(0,...groups.flatMap(d=>[d.added,d.removed]));
-  return <section className="hi-trend" aria-labelledby="hi-trend-title"><div className="hi-section-heading"><div><h2 id="hi-trend-title">Hoe de interesse evolueert</h2><p>{weekly ? 'Per week' : 'Per dag'} · {dayLabel(report.from)} – {dayLabel(report.to)}</p></div><div className="hi-legend"><span><i />Toegevoegd</span><span><i />Verwijderd</span></div></div>
+  return <section className="hi-trend" aria-labelledby="hi-trend-title"><div className="hi-section-heading"><div><h2 id="hi-trend-title">Hoe de interesse evolueert</h2><p>{groupedLabel} · {dayLabel(report.from)} – {dayLabel(report.to)}</p></div><div className="hi-legend"><span><i />Toegevoegd</span><span><i />Verwijderd</span></div></div>
     <div className="hi-chart" role="img" aria-label={`Evolutie van ${report.totals.added} toegevoegde en ${report.totals.removed} verwijderde hartjes. Alle cijfers staan ook in de uitklapbare tabel.`}>
-      <span className="hi-peak">{peak}</span><div className="hi-bars">{groups.map(d=><div className="hi-bar-pair" key={d.day} title={`${dayLabel(d.day)}: ${d.added} toegevoegd, ${d.removed} verwijderd`}><span style={{height:`${d.added/Math.max(1,peak)*100}%`}} /><span style={{height:`${d.removed/Math.max(1,peak)*100}%`}} /></div>)}</div>
+      <span className="hi-peak">{peak}</span><div className="hi-bars" ref={chart}>{groups.map(d=><div className="hi-bar-pair" key={d.day} title={`${dayLabel(d.day)}: ${d.added} toegevoegd, ${d.removed} verwijderd`}><span style={{height:`${d.added/Math.max(1,peak)*100}%`}} /><span style={{height:`${d.removed/Math.max(1,peak)*100}%`}} /></div>)}</div>
     </div><div className="hi-chart-axis"><span>{dayLabel(report.from)}</span><span>{dayLabel(report.to)}</span></div>
-    <details className="hi-data"><summary>Bekijk de cijfers als tabel</summary><div className="a-table-wrap"><table><caption className="sr-only">Hartjes per {weekly?'week':'dag'}</caption><thead><tr><th scope="col">{weekly?'Week vanaf':'Datum'}</th><th scope="col">Toegevoegd</th><th scope="col">Verwijderd</th><th scope="col">Na reservering opgeruimd</th></tr></thead><tbody>{groups.map(d=><tr key={d.day}><th scope="row">{dayLabel(d.day)}</th><td>{d.added}</td><td>{d.removed}</td><td>{d.ordered}</td></tr>)}</tbody></table></div></details>
+    <details className="hi-data"><summary>Bekijk de cijfers als tabel</summary><div className="a-table-wrap"><table><caption className="sr-only">Hartjes per dag</caption><thead><tr><th scope="col">Datum</th><th scope="col">Toegevoegd</th><th scope="col">Verwijderd</th><th scope="col">Na reservering opgeruimd</th></tr></thead><tbody>{report.series.map(d=><tr key={d.day}><th scope="row">{dayLabel(d.day)}</th><td>{d.added}</td><td>{d.removed}</td><td>{d.ordered}</td></tr>)}</tbody></table></div></details>
   </section>;
 }
 export function Hearts({ items, onEdit }: { items: Item[]; onEdit: (item: Item) => void }) {
@@ -29,19 +45,19 @@ export function Hearts({ items, onEdit }: { items: Item[]; onEdit: (item: Item) 
   const loadedAt = useRef(0);
   const reload=useCallback(async(signal?:AbortSignal)=>{
     const version=++request.current; setLoading(true);
-    try { const params=new URLSearchParams({period,q:debounced,category,status,sort,page:String(page),object}); const response=await fetch(`/api/admin/hearts?${params}`,{cache:'no-store',signal: signal || AbortSignal.timeout(15000)}); const body=await response.json(); if(response.status===403 && period!=='7' && version===request.current){setReport(null);setPeriod('7');setPage(1);return;} if(!response.ok) throw new Error(body.error); if(version===request.current){loadedAt.current=Date.now();setReport(body);setError('');} }
+    try { const params=new URLSearchParams({period,q:debounced,category,status,sort,page:String(page),object}); const response=await fetch(`/api/admin/hearts?${params}`,{cache:'no-store',signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)}); const body=await response.json(); if(response.status===403 && period!=='7' && version===request.current){setReport(null);setPeriod('7');setPage(1);return;} if(!response.ok) throw new Error(body.error); if(version===request.current){loadedAt.current=Date.now();setReport(body);setError('');} }
     catch(e){if(version===request.current && (e as Error).name!=='AbortError')setError((e as Error).message || 'De hartjes konden niet worden opgehaald. Probeer opnieuw.');}
     finally{if(version===request.current)setLoading(false);}
   },[period,debounced,category,status,sort,page,object]);
   useEffect(()=>{ const controller=new AbortController();void reload(controller.signal); const stop=observeFreshness(()=>reload(),()=>loadedAt.current);return()=>{controller.abort();++request.current;stop();};},[reload]);
   useEffect(()=>{if(object && report?.detail)heading.current?.focus();},[object,report?.detail?.id]);
-  async function toggle(){ if(!report)return;setChanging(true);try{const res=await fetch('/api/admin/hearts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:!report.enabled})});const body=await res.json();if(!res.ok)throw new Error(body.error);await reload();}catch(e){setError((e as Error).message);}finally{setChanging(false);} }
+  async function toggle(){ if(!report)return;setChanging(true);try{const res=await fetch('/api/admin/hearts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:!report.enabled}),signal:AbortSignal.timeout(15000)});if(res.status===401) window.dispatchEvent(new window.Event('admin-session-expired'));const body=await res.json();if(!res.ok)throw new Error(body.error);await reload();}catch(e){setError((e as Error).message);}finally{setChanging(false);} }
   const reset=()=>{setQuery('');setDebounced('');setCategory('');setStatus('');setPage(1);};
   const detail=report?.detail;
   const completeAdded=report?.series.slice(0,-1).reduce((n,d)=>n+d.added,0)||0;
   return <div className="hi-workspace" aria-busy={loading}>
-    <div className="hi-controls"><label>Periode<select value={period} onChange={e=>{setPeriod(e.target.value);setPage(1);}}><option value="7">Laatste 7 dagen</option><option value="30" disabled={!hasExtendedAnalytics(report?.plan)}>Laatste 30 dagen · Pro</option><option value="90" disabled={!hasExtendedAnalytics(report?.plan)}>Laatste 90 dagen · Pro</option><option value="all" disabled={!hasExtendedAnalytics(report?.plan)}>Sinds de meetstart · Pro</option></select></label><button className="a-secondary" onClick={()=>void reload()} disabled={loading}><RefreshCw size={15} className={loading?'a-spin':''} />Vernieuwen</button><span className="hi-updated" role="status">{loading?'Gegevens bijwerken…':report?`Bijgewerkt ${dateTime(report.updatedAt)}`:'Gegevens ophalen…'}</span></div>
-    {!hasExtendedAnalytics(report?.plan) && <p className="a-subtle">Op Free zijn periodes tot en met 7 dagen beschikbaar. Uitgebreide analytics zijn beschikbaar vanaf Pro.</p>}
+    <div className="hi-controls"><label>Periode<select value={period} onChange={e=>{setPeriod(e.target.value);setPage(1);}}><option value="7">Laatste 7 dagen</option>{hasExtendedAnalytics(report?.plan) && <><option value="30">Laatste 30 dagen</option><option value="90">Laatste 90 dagen</option><option value="all">Sinds de meetstart</option></>}</select></label><button className="a-secondary" onClick={()=>void reload()} disabled={loading}><RefreshCw size={15} className={loading?'a-spin':''} />Vernieuwen</button><span className="hi-updated" role="status">{loading?'Gegevens bijwerken…':report?`Bijgewerkt ${dateTime(report.updatedAt)}`:'Gegevens ophalen…'}</span></div>
+    {report && !hasExtendedAnalytics(report.plan) && <p className="a-subtle">Langere periodes vanaf Pro.</p>}
     {error && <div className="a-error" role="alert">{error} {report && 'De laatst geladen cijfers blijven zichtbaar.'}<button className="a-link" onClick={()=>void reload()}>Opnieuw proberen</button></div>}
     {!report && !error && <p role="status">De interesse in je collectie wordt opgehaald…</p>}
     {report && <>

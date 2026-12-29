@@ -24,10 +24,12 @@ export function missingFields(item: Pick<Item, 'title' | 'description' | 'date' 
   ].filter((v): v is { field: string; label: string } => Boolean(v));
 }
 export function inputCents(value: string): number | null {
-  const cleaned = value.replace(/€|EUR/gi, '').replace(/\s/g, '');
-  if (!cleaned) return null;
-  const normalized = cleaned.includes(',') ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned;
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return NaN;
+  if (!value.trim()) return null;
+  const cleaned = value.trim().replace(/^(?:€|EUR)\s*|\s*(?:€|EUR)$/i, '');
+  // A dot is only a thousands separator in a correctly grouped comma price.
+  if (!/^(?:\d+(?:[.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+,\d{1,2}|\d{1,3}(?:\s\d{3})+(?:,\d{1,2})?)$/.test(cleaned)) return NaN;
+  const amount = cleaned.replace(/\s/g, '');
+  const normalized = amount.includes(',') ? amount.replace(/\./g, '').replace(',', '.') : amount;
   const result = Math.round(Number(normalized) * 100);
   return result <= 100000000 ? result : NaN;
 }

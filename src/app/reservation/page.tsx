@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { pickupCollectionHash } from '@/lib/collection';
 import { ReservationConfirmation, type ReservationResult } from '@/components/reservation';
 export default function ReservationPage() {
   const [result, setResult] = useState<ReservationResult | null>(null); const [error, setError] = useState('');
@@ -29,5 +28,5 @@ export default function ReservationPage() {
     void load(); window.addEventListener('hashchange', changed);
     return () => { controller?.abort(); window.removeEventListener('hashchange', changed); };
   }, [retry]);
-  return <main className="reservation-page"><a className="wordmark" href={`/${pickupCollectionHash}`}><b>LO</b><span>THUUS</span></a>{result ? <><ReservationConfirmation result={result} standalone /><a className="text-link" href={`/${pickupCollectionHash}`}>Terug naar de collectie</a></> : error ? <><h1>Je reservering</h1><p role="alert">{error}</p><button type="button" className="text-link" onClick={() => setRetry(value => value + 1)}>Opnieuw proberen</button><a className="text-link" href={`/${pickupCollectionHash}`}>Terug naar de collectie</a></> : <p role="status">Reservering ophalen…</p>}</main>;
+  return <main className="reservation-page"><a className="wordmark" href="/#collectie"><b>LO</b><span>THUUS</span></a>{result ? <><ReservationConfirmation result={result} standalone /><a className="text-link" href="/#collectie">Terug naar de collectie</a></> : error ? <><h1>Je reservering</h1><p role="alert">{error}</p><button type="button" className="text-link" onClick={() => setRetry(value => value + 1)}>Opnieuw proberen</button><a className="text-link" href="/#collectie">Terug naar de collectie</a></> : <p role="status">Reservering ophalen…</p>}</main>;
 }

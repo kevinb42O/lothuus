@@ -97,7 +97,7 @@ export function PickupCard({ hash }: { hash: typeof pickupCollectionHashes[numbe
     };
   }, [hash]);
 
-  return <Link ref={link} id={hash.slice(1)} href="/afhalen" prefetch={false} className="pickup-card" data-variant={variant}
+  return <Link ref={link} id={hash.slice(1)} href={`/afhalen?van=${pickupCollectionHashes.indexOf(hash) + 1}`} prefetch={false} className="pickup-card" data-variant={variant}
     onNavigate={() => window.history.replaceState(window.history.state, '', hash)}>
     <span className="pickup-card-photo">
       <Image src={image} alt="" fill sizes="(max-width: 500px) 150px, 240px" loading="lazy" />

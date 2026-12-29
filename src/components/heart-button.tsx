@@ -22,10 +22,12 @@ export function HeartButton({ selected, size = 26, className = '', ...props }: P
     ], { duration: selected ? 380 : 280, easing: 'cubic-bezier(.2,.7,.3,1)' });
     return () => animation?.cancel();
   }, [selected]);
-  return <button {...props} type="button" className={`heart-button ${className} ${selected ? 'is-selected' : ''}`} aria-pressed={selected}>
+  return <><button {...props} type="button" className={`heart-button ${className} ${selected ? 'is-selected' : ''}`} aria-pressed={selected}>
     <span className="heart-glyph" ref={glyph} aria-hidden="true">
       <Heart className="heart-contrast" size={size} fill="none" strokeWidth={5} />
       <Heart size={size} fill={selected ? 'currentColor' : 'none'} strokeWidth={2} />
     </span>
-  </button>;
+  </button>
+    {selected && <Heart className="saved-touch-marker" aria-hidden="true" size={18} fill="currentColor" />}
+  </>;
 }

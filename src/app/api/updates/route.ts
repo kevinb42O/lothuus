@@ -10,6 +10,62 @@ export const dynamic = 'force-dynamic';
 // gecontroleerde verbeteringen toe; neem nooit automatisch GitHub-teksten over.
 const updates: WorkspaceUpdate[] = [
   {
+    id: '2026-12-29-verder-werken', date: '2026-12-29',
+    title: 'Ga verder waar je gebleven was',
+    body: [
+      'Als je na het bewerken teruggaat naar Producten, blijven je zoekterm, filters en weergave staan. Je komt terug bij het product waaraan je werkte.',
+      'Bovenaan de fiche zie je wanneer je werk is opgeslagen. Viel de verbinding weg? Als je browser nog een kopie heeft, kun je met ‘Invoer herstellen’ je laatste wijzigingen terughalen.',
+    ],
+    action: { label: 'Producten bekijken', target: 'items' },
+  },
+  {
+    id: '2026-12-29-bestellingen', date: '2026-12-29',
+    title: 'Bedrag en bestelstatus in één oogopslag',
+    body: [
+      'Ook op je telefoon zie je bij elke bestelling meteen de klant, het bedrag en de status. Ontvang je een overschrijving op de uiterste betaaldag? Vul dan ook het Belgische tijdstip in dat je bank vermeldt.',
+      'Bij een rechtstreekse verkoop zie je vóór je bevestigt voor welk product je welk bedrag van de klant hebt ontvangen.',
+    ],
+    action: { label: 'Bestellingen bekijken', target: 'reservations' },
+  },
+  {
+    id: '2026-12-29-selectie', date: '2026-12-29',
+    title: 'Beschikbare favorieten samen reserveren',
+    body: [
+      'Is een favoriet al gereserveerd of verkocht? Bezoekers kunnen de andere objecten samen reserveren. De overige favorieten blijven in hun selectie staan.',
+      'Vanuit de selectie kunnen ze nog even de foto’s bekijken. Als ze terugkomen, staan hun gegevens er nog. Na een wijziging van de selectie, prijs of afspraken bevestigen ze hun keuze opnieuw.',
+    ],
+  },
+  {
+    id: '2026-12-29-gegevens', date: '2026-12-29',
+    title: 'Wijzigingen in twee vensters vergelijken',
+    body: [
+      'Is een klantfiche of een instelling intussen in een ander venster aangepast? Je kunt de nieuwste versie gebruiken of je eigen wijzigingen erop terugzetten. Controleer de velden en sla daarna opnieuw op.',
+      'Corrigeer je het e-mailadres van een actieve webbestelling, dan vervalt de oude privélink. In de uitbox kun je de verzending van de nieuwe link volgen.',
+    ],
+  },
+  {
+    id: '2026-12-06-afhalen', date: '2026-12-06',
+    title: 'Een kijkje bij jou thuis vóór het afhalen',
+    body: [
+      'Tussen de objecten vinden bezoekers een uitnodiging om te ontdekken hoe afhalen bij LOTHUUS verloopt. Op de afhaalpagina lezen ze over de afspraak, de koffie en je muziek. Daarna kunnen ze terug naar dezelfde plek in de collectie.',
+    ],
+  },
+  {
+    id: '2026-12-05-opvolging', date: '2026-12-05',
+    title: 'Van reservering tot afhaalafspraak',
+    body: [
+      'Na het reserveren kunnen klanten hun bestelling volgen via een privélink. In de e-mailuitbox zie je of de bevestiging klaarstaat, is aangeboden voor bezorging of je aandacht vraagt.',
+      'Na volledige betaling zie je de uiterste afhaaldatum. Met ‘Open afhaalmail aan klant’ zet je een bericht klaar in je eigen mailapp. Je spreekt zelf met de klant af en verstuurt het bericht.',
+    ],
+  },
+  {
+    id: '2026-11-18-fotos', date: '2026-11-18',
+    title: 'Foto’s laden bij een trage verbinding',
+    body: [
+      'Als het ophalen van de collectie even hapert, probeert de website het vanzelf opnieuw. Kan een foto niet rechtstreeks worden opgehaald, dan probeert de website een andere weg om ze te tonen.',
+    ],
+  },
+  {
     id: '2026-11-04-material-description', date: '2026-11-04',
     title: 'Geen dubbele materiaalvermelding meer',
     body: [

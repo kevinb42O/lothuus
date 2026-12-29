@@ -21,13 +21,20 @@ test('updates are private, require an owner session and return only curated fiel
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     const { updates } = await response.json();
-    assert.equal(updates.length, 23);
-    assert.equal(new Set(updates.map((update: { id: string }) => update.id)).size, 23);
+    const ids = updates.map((update: { id: string }) => update.id);
+    assert.equal(new Set(ids).size, updates.length);
+    assert.deepEqual(ids.slice(0, 7), [
+      '2026-12-29-verder-werken', '2026-12-29-bestellingen', '2026-12-29-selectie',
+      '2026-12-29-gegevens', '2026-12-06-afhalen', '2026-12-05-opvolging', '2026-11-18-fotos',
+    ]);
+    assert.equal(ids.slice(7).length, 23);
     assert.equal(updates.filter((update: { date: string }) => update.date < '2026-10-27').length, 12);
     assert.deepEqual(updates.map((update: { date: string }) => update.date), updates.map((update: { date: string }) => update.date).sort().reverse());
     for (const update of updates) {
       assert.deepEqual(Object.keys(update).sort(), (update.action ? ['id', 'date', 'title', 'body', 'action'] : ['id', 'date', 'title', 'body']).sort());
-      if (update.action) assert(['items', 'visitors', 'hearts'].includes(update.action.target));
+      assert.equal(update.id.slice(0, 10), update.date);
+      assert.ok(update.title.trim() && update.body.length > 0);
+      if (update.action) assert(['items', 'visitors', 'hearts', 'reservations'].includes(update.action.target));
     }
     assert.doesNotMatch(JSON.stringify(updates), /quot|hosting|pakket|github|commit|supabase|r2|vercel/i);
   } finally {

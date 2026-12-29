@@ -36,7 +36,7 @@ test('both observer boundaries drive retention, arrival preserves nearby photos,
     const grid = useRef<HTMLDivElement>(null);
     const visible = useVisibleMosaicPhotos(grid, 'test');
     return <div className="house-entry-experience"><div ref={grid}>{Array.from({ length: 90 }, (_, i) =>
-      <div key={i} data-id={String(i)} data-present="true" data-column={i % 3} data-row={Math.floor(i / 3)}>{visible.has(String(i)) && <img alt="" />}</div>)}</div></div>;
+      <div key={i} data-id={String(i)} data-present="true" data-column={i % 3} data-row={Math.floor(i / 3)}>{visible.has(String(i)) && <img src="/afhalen/koffie.webp" alt="" />}</div>)}</div></div>;
   }
   async function flush() {
     await act(async () => {
@@ -70,6 +70,15 @@ test('both observer boundaries drive retention, arrival preserves nearby photos,
     await act(async () => { entrance.classList.add('house-entry-arrived'); await settle(); });
     await flush();
     assert.equal(ui.container.querySelector('[data-id="0"] img'), firstImage);
+    const last = ui.container.querySelector<HTMLElement>('[data-id="89"]')!;
+    let revealed: ScrollIntoViewOptions | undefined;
+    last.tabIndex = 0;
+    last.scrollIntoView = options => { revealed = options as ScrollIntoViewOptions; };
+    assert.ok(!mounted(89));
+    last.focus({ preventScroll: true });
+    await flush();
+    assert.deepEqual(revealed, { block: 'center', behavior: 'instant' });
+    assert.ok(mounted(89), 'keyboard focus shows the last object even before the next intersection update');
     await act(async () => { root.unmount(); });
     assert.ok(observers.every(observer => observer.disconnected));
     assert.equal(frames.size, 0);

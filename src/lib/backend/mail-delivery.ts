@@ -1,6 +1,6 @@
 import { withStore } from './cloud';
 import { reservationMailConfig } from './mail-config';
-import type { Mail } from './types';
+import { currentReservationMail } from './service';
 
 const retryDelay = 5 * 60_000;
 // Resend retains idempotency keys for 24 hours. Stop retries before that window closes.
@@ -10,27 +10,34 @@ export async function deliverReservationMail(reservationId?: string) {
   const config = reservationMailConfig();
   if (!config) return { sent: 0, failed: 0 };
 
-  const now = Date.now();
-  const messages = await withStore(store => {
-    const due: Mail[] = [];
-    // The outbox is newest first. Lease the oldest messages before calling Resend.
-    for (const mail of store.emails.toReversed()) {
-      if (mail.status !== 'queued' || !mail.delivery || (reservationId && mail.reservationId !== reservationId)) continue;
-      if (mail.delivery.nextAttemptAt > now) continue;
-      if (mail.delivery.firstAttemptAt && now - mail.delivery.firstAttemptAt >= retryWindow) {
-        mail.status = 'failed';
-        continue;
-      }
-      mail.delivery.firstAttemptAt ??= now;
-      mail.delivery.nextAttemptAt = now + retryDelay;
-      due.push(mail);
-      if (due.length === 5) break;
-    }
-    return due;
-  });
-
   const outcomes: { id: string; status: 'sent' | 'failed'; providerId?: string }[] = [];
-  for (const mail of messages) {
+  for (let count = 0; count < 5; count++) {
+    // Validate and lease only the next message. The order can change while the
+    // provider is processing the preceding message, even in the same batch.
+    const mail = await withStore(store => {
+      const now = Date.now();
+      for (let i = store.emails.length - 1; i >= 0; i--) {
+        const candidate = store.emails[i];
+        if (candidate.status !== 'queued' || !candidate.delivery || (reservationId && candidate.reservationId !== reservationId)) continue;
+        if (candidate.delivery.nextAttemptAt > now) continue;
+        // Old outboxes could retain the original instruction after a resend.
+        // Mails are newest first, including entries created in the same second.
+        const superseded = store.emails.some((mail, index) => index < i && mail.reservationId === candidate.reservationId
+          && mail.kind === candidate.kind && (mail.status === 'queued' || mail.status === 'sent'));
+        if (superseded || !currentReservationMail(store, candidate)) {
+          candidate.status = 'revoked';
+          continue;
+        }
+        if (candidate.delivery.firstAttemptAt && now - candidate.delivery.firstAttemptAt >= retryWindow) {
+          candidate.status = 'failed';
+          continue;
+        }
+        candidate.delivery.firstAttemptAt ??= now;
+        candidate.delivery.nextAttemptAt = now + retryDelay;
+        return candidate;
+      }
+    });
+    if (!mail) break;
     const delivery = mail.delivery!;
     try {
       const response = await fetch('https://api.resend.com/emails', {
@@ -65,7 +72,10 @@ export async function deliverReservationMail(reservationId?: string) {
   if (outcomes.length) await withStore(store => {
     for (const outcome of outcomes) {
       const mail = store.emails.find(message => message.id === outcome.id);
-      if (!mail?.delivery || mail.status !== 'queued') continue;
+      if (!mail?.delivery) continue;
+      // If the provider accepted an in-flight message, don't claim that a
+      // later correction prevented that delivery. The old link stays invalid.
+      if (mail.status !== 'queued' && !(mail.status === 'revoked' && outcome.status === 'sent')) continue;
       mail.status = outcome.status;
       if (outcome.providerId) mail.delivery.providerId = outcome.providerId;
     }

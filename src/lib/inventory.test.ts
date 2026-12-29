@@ -6,6 +6,10 @@ test('Belgian prices retain cents and do not guess ambiguous values', () => {
   assert.equal(inputCents('€ 45,50'), 4550);
   assert.equal(inputCents('1.245,99'), 124599);
   assert.equal(inputCents('45.50'), 4550);
+  assert.equal(inputCents('1 245,99 EUR'), 124599);
+  for (const invalid of ['45,50,00', '4.5,50', '4€5', '€', '45 50', '1.2.3,45']) {
+    assert.ok(Number.isNaN(inputCents(invalid)), invalid);
+  }
   assert.equal(inputCents(''), null);
   assert.equal(inputCents('0'), 0);
   assert.ok(Number.isNaN(inputCents('45 of 50')));

@@ -28,7 +28,7 @@ Run `npm run owner:setup` interactively; there is no default password. Alternati
 
 `APP_ORIGIN` is the exact browser origin, including port; set it explicitly if a proxy changes the incoming host. `LOTHUUS_DATA_DIR` may be an absolute persistent path. `TRUST_PROXY` stays false locally. Both public rate limits and login limits use a shared local bucket unless a trusted proxy is explicitly configured to overwrite forwarded IP headers.
 
-Default scripts bind to 127.0.0.1. The current local implementation is not a public production release: no Turnstile integration, distributed rate limiter, outbound mail worker, MFA, managed recovery, managed encryption/backup service or automated retention policy is configured. Do not expose it directly to the Internet. A single trusted local operator can test the complete business flow.
+Default scripts bind to 127.0.0.1. The development adapter has no Turnstile integration, distributed rate limiter, MFA, managed recovery, managed encryption/backup service or automated retention policy is configured. Do not expose it directly to the Internet. A single trusted local operator can test the complete business flow.
 
 ## HTTP routes
 
@@ -45,11 +45,13 @@ POST requests require a matching Origin, including scripted HTTP tests. Browser 
 
 ## Mail mode
 
-There is intentionally no sending integration. `email_jobs` from the original cloud design are represented as immutable local `emails` records with `status: preview`. A preview is not queued for real delivery and is never labelled sent. No historical preview should be blindly replayed after migration: it may refer to a cancelled reservation or obsolete deadline.
+Leave `RESEND_API_KEY` and `RESEND_FROM` unset for local tests. Without delivery configuration the outbox records previews. A preview is never queued for delivery. See `src/lib/backend/mail-config.ts` for the environment checks.
 
-The owner dashboard's explicit refresh invokes overdue review. This creates at most one reminder preview per deadline stage and keeps the item blocked. Payment receipts, cancellations and owner-triggered instruction previews are similarly visible in the outbox.
+Queued messages are checked again before submission. A changed customer address on a web order invalidates the old private link. Outdated queued messages are revoked. Provider acceptance and inbox delivery are separate events.
 
-## Supabase migration work later
+## Historical migration proposal
+
+This section records the original design. See [production configuration](production.md) for the Supabase, R2 and mail configuration in use by the application.
 
 1. Normalize the local aggregate into the tables/indexes/checks outlined in BACKEND-PLAN.md; include an explicit schema/data migration and reconciliation report.
 2. Map the local transaction operations to server-owned Postgres transactions/RPCs. Keep stock locking, active-reservation uniqueness and the outbox insert in the same transaction. Do not simulate them with multiple browser writes.
@@ -68,13 +70,13 @@ The owner dashboard's explicit refresh invokes overdue review. This creates at m
 
 De selectie plaatst nu één bestelling met maximaal 50 unieke objecten via dezelfde `/api/reservations`-route. De nieuwe payload bevat `items` met object-ID, verwachte prijs en versie. De bestaande payload met één `itemId` en alle bestaande privélinks blijven werken. Een bestelling gebruikt het bestaande reserveringsrecord als orderheader, met optionele `lines` voor de objectmomentopnamen en één totaal/betalingsregister. Oudere records worden via `reservationLines` als één regel gelezen; bestaande data, tokens en betalingen hoeven niet destructief te worden omgezet.
 
-`checkout` valideert de volledige selectie vóór de gezamenlijke mutatie. De SQLite-transactie omvat alle voorraadclaims, klantkoppeling, twee lokale mailvoorbeelden en een blijvende dashboardmelding. De publieke catalogus bevat ook gereserveerde en verkochte gepubliceerde objecten. Beschikbaarheid controleert elke bestelregel. Volledig betaald betekent publiek verkocht, ook wanneer het ophalen nog niet is afgerond.
+`checkout` valideert de volledige selectie vóór de gezamenlijke mutatie. De SQLite-transactie omvat alle voorraadclaims, klantkoppeling, twee berichten in de uitbox en een blijvende dashboardmelding. De publieke catalogus bevat ook gereserveerde en verkochte gepubliceerde objecten. Beschikbaarheid controleert elke bestelregel. Volledig betaald betekent publiek verkocht, ook wanneer het ophalen nog niet is afgerond.
 
 Nieuwe bestellingen met regels vervallen automatisch bij een onbetaalde verstreken deadline. Gedeeltelijk betaalde bestellingen blijven geblokkeerd en krijgen een controletaak. Oude individuele reserveringen behouden hun eerdere handmatige vrijgavebeleid. `src/instrumentation.ts` controleert termijnen iedere minuut zolang de lokale Node-server draait; iedere transactie controleert ze ook vóór een nieuwe voorraadbeslissing. Na serveruitval worden deadlines bij de volgende transactie verwerkt. Dit is geschikt voor de huidige persistente lokale server, niet voor een slapende/serverless deployment zonder aparte scheduler.
 
-Een late betaling op een vervallen bestelling kan als ontvangst worden geregistreerd voor controle/terugbetaling, maar herstelt nooit de voorraadclaim en maakt geen betaalbevestiging aan. Het dashboard toont gelezen en afgehandelde meldingen afzonderlijk. De website, privéstatus en het dashboard verversen hun status zolang ze openstaan. Statusopvragen hebben een eigen frequentielimiet en verbruiken niet de limiet voor nieuwe bestellingen.
+Bij registratie na verval telt het werkelijke ontvangsttijdstip in België. Herstel kan alleen bij volledige tijdige betaling en beschikbare objecten. De website, privéstatus en werkruimte verversen hun gegevens zolang ze openstaan.
 
-E-mail blijft uitsluitend `preview`. Er is geen verzenddienst aangesloten en niemand ontvangt een echte mail. De bevestiging zegt dit en biedt de privélink en kopieerbare betaalgegevens aan. Voer uitsluitend echte verkoopgegevens in voordat bestellen wordt geactiveerd. De aangeleverde fotocatalogus zonder prijzen kan inmiddels ook als tijdelijke reserveringsaanvraag worden doorgegeven; prijs en betaalafspraak worden daarna door Katrien bevestigd (zie de aanvulling hieronder).
+De bevestiging toont de privélink en de beschikbare betaalgegevens. Een reservatie zonder prijs kan pas betaald worden nadat de prijs en betaalafspraak bevestigd zijn.
 
 Voor geïsoleerde controles kan `LOTHUUS_BUILD_DIR=.next-checkout-review` worden gebruikt bij zowel build als start, naast een aparte `LOTHUUS_DATA_DIR`. Zo delen gelijktijdige controles geen build of klantgegevens.
 
@@ -82,6 +84,6 @@ Voor geïsoleerde controles kan `LOTHUUS_BUILD_DIR=.next-checkout-review` worden
 
 De fotocollectie is nu ook via de backend reserveerbaar. De server valideert de bronreferentie (zoals H031) tegen de echte aangeleverde catalogus en bewaart naam, e-mailadres, objectmomentopnamen en een tijdelijke voorraadclaim. De catalogusprojectie levert de reserveringsstatus terug; de browser mag de aangeleverde catalogus niet langer als ongecontroleerde fallback over die status heen zetten.
 
-`pricePending` betekent dat nog geen prijs is bevestigd; een interne nulwaarde wordt niet als verkoopprijs getoond en kan nooit betaald/verkocht betekenen. `paymentPending` betekent dat Katrien eerst de betaalafspraak moet klaarzetten. Bankgegevens worden dan niet als onvolledige betaalopdracht getoond. `prepare-payment` bevestigt alle regelprijzen, legt geldige bankgegevens vast en start de betaaltermijn opnieuw. Betalingen, ophalen en afronden zijn daarvoor geblokkeerd. Alle e-mails blijven lokale voorbeelden.
+`pricePending` betekent dat nog geen prijs is bevestigd; een interne nulwaarde wordt niet als verkoopprijs getoond en kan nooit betaald/verkocht betekenen. `paymentPending` betekent dat Katrien eerst de betaalafspraak moet klaarzetten. Bankgegevens worden dan niet als onvolledige betaalopdracht getoond. `prepare-payment` bevestigt alle regelprijzen, legt geldige bankgegevens vast en start de betaaltermijn opnieuw. Betalingen, ophalen en afronden zijn daarvoor geblokkeerd.
 
 `requestsEnabled` beheert of klanten hun selectie kunnen laten reserveren (standaard toegestaan). `reservationsEnabled` bepaalt of geprijsde objecten meteen complete betaalinstructies meekrijgen. Een ontbrekend rekeningnummer of nog niet aangesloten e-maildienst blokkeert zo niet langer het achterlaten en daadwerkelijk reserveren van een selectie.

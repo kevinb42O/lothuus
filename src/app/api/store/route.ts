@@ -25,8 +25,15 @@ export async function POST(request: NextRequest) {
     sameOrigin(request);
     const actor = await requireOwner(request);
     const input = await readJson(request);
-    const data = await withStore(s => { command(s, input); return adminView(s); }, undefined, actor);
-    if (data.emails.some(mail => mail.status === 'queued')) after(() => tryReservationMail());
+    const itemOnly = request.headers.get('x-return-item') === '1';
+    const { data, queued } = await withStore(s => {
+      const item = command(s, input);
+      return {
+        data: itemOnly && item ? { item } : adminView(s),
+        queued: s.emails.some(mail => mail.status === 'queued'),
+      };
+    }, undefined, actor);
+    if (queued) after(() => tryReservationMail());
     return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
   }
   catch (e) { const error = safeError(e); return NextResponse.json({ error: error.message }, { status: error.status }); }

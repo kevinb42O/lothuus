@@ -80,16 +80,17 @@ test('photo arrows stop at boundaries and track rapid choices, thumbnails and ke
   ] };
   const render = (item = object) => root.render(<Detail object={item} saved={false} count={0} onSave={() => {}} onClose={() => {}} onSelection={() => {}} />);
   const arrow = (name: string) => ui.container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
-  const source = () => ui.container.querySelector('.detail-image [aria-hidden="false"] img')!.getAttribute('src');
+  const source = () => new URL(ui.container.querySelector<HTMLImageElement>('.detail-image [aria-hidden="false"] img')!.src).pathname;
   const decode = async () => { await act(async () => { pending.shift()!(); await settle(); }); };
   try {
     await act(async () => render());
-    assert.equal(ui.container.querySelector('h2')!.textContent, 'servies');
+    assert.equal(ui.container.querySelector('h2')!.textContent, 'servies – Model 1648', 'the model distinguishes similar objects');
     assert.equal(ui.container.querySelector('dialog')!.getAttribute('aria-label'), 'Vintage servies – Model 1648');
     assert.equal(arrow('Vorige foto').hidden, true);
     assert.equal(arrow('Volgende foto').hidden, false);
     await act(async () => arrow('Vorige foto').click());
     assert.equal(pending.length, 0, 'previous at first must not wrap or decode');
+    arrow('Volgende foto').focus();
     await act(async () => { arrow('Volgende foto').click(); arrow('Volgende foto').click(); arrow('Volgende foto').click(); });
     assert.equal(pending.length, 2, 'rapid next clicks stop at the final requested photo');
     await decode();
@@ -98,6 +99,7 @@ test('photo arrows stop at boundaries and track rapid choices, thumbnails and ke
     assert.equal(source(), '/third.jpg');
     assert.equal(arrow('Vorige foto').hidden, false);
     assert.equal(arrow('Volgende foto').hidden, true);
+    assert.equal(document.activeElement?.getAttribute('aria-label'), 'Vorige foto', 'focus stays on a visible arrow at the end of the gallery');
     assert.equal(ui.container.querySelectorAll('.detail-photo-strip button[aria-pressed="true"]').length, 1);
     assert.equal(ui.container.querySelector('.detail-photo-strip button[aria-pressed="true"]')!.getAttribute('aria-label'), 'Bekijk Onderzijde');
     await act(async () => arrow('Volgende foto').click());
@@ -109,6 +111,8 @@ test('photo arrows stop at boundaries and track rapid choices, thumbnails and ke
     assert.equal(arrow('Volgende foto').hidden, false);
     await act(async () => render({ ...object, photos: [object.photos[0]] }));
     assert.equal(ui.container.querySelector('.detail-photo-arrow'), null);
+    assert.equal(source(), '/first.jpg', 'removing the selected image restores the first visible photo');
+    assert.equal(ui.container.querySelector('.detail-image [aria-hidden="false"] img')!.getAttribute('alt'), 'Overzicht');
   } finally {
     await act(async () => root.unmount());
     ui.cleanup();
@@ -160,10 +164,10 @@ test('touch swipes navigate both ways while taps, vertical scroll, cancellation 
     assert.equal(pending.length, 0, 'only deliberate horizontal touch gestures navigate');
     await gesture(40, 150);
     await act(async () => { pending.shift()!(); await settle(); });
-    assert.equal(frame.querySelector('[aria-hidden="false"] img')!.getAttribute('src'), '/second.jpg');
+    assert.equal(new URL(frame.querySelector<HTMLImageElement>('[aria-hidden="false"] img')!.src).pathname, '/second.jpg');
     await gesture(240, 150);
     await act(async () => { pending.shift()!(); await settle(); });
-    assert.equal(frame.querySelector('[aria-hidden="false"] img')!.getAttribute('src'), '/first.jpg');
+    assert.equal(new URL(frame.querySelector<HTMLImageElement>('[aria-hidden="false"] img')!.src).pathname, '/first.jpg');
   } finally {
     await act(async () => root.unmount());
     ui.cleanup();

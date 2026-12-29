@@ -6,12 +6,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { transact, initialStore } from './repository';
-import { adminView, catalogue, command, publicReservation, ready, reserve, reviewOverdue } from './service';
-import { availability, expireOrders, netPaid, type Store } from './types';
+import { adminView, catalogue, checkout, command, publicReservation, ready, reserve, reviewOverdue } from './service';
+import { availability, belgianInstant, expireOrders, netPaid, paymentDeadline, type Store } from './types';
 import { validIban } from './validation';
 const directory = mkdtempSync(join(tmpdir(), 'lothuus-tests-'));
-const photoId = randomUUID();
-before(() => { process.env.LOTHUUS_DATA_DIR = directory; mkdirSync(join(directory, 'images')); writeFileSync(join(directory, 'images', `${photoId}-detail.webp`), 'test fixture'); });
+const photoId = randomUUID(), backPhotoId = randomUUID();
+before(() => {
+  process.env.LOTHUUS_DATA_DIR = directory;
+  mkdirSync(join(directory, 'images'));
+  for (const id of [photoId, backPhotoId]) writeFileSync(join(directory, 'images', `${id}-detail.webp`), 'test fixture');
+});
 after(() => { delete process.env.LOTHUUS_DATA_DIR; rmSync(directory, { recursive: true, force: true }); });
 test('photo revalidation avoids storage reads but still checks owner and publication access', async () => {
   const { NextRequest } = await import('next/server');
@@ -56,7 +60,7 @@ test('photo revalidation avoids storage reads but still checks owner and publica
 function fixture() {
   const s = initialStore();
   s.settings = { ...s.settings, ownerEmail: 'owner@example.com', replyTo: 'owner@example.com', beneficiary: 'Test', iban: 'BE68539007547034', terms: 'Testvoorwaarden', privacy: 'Testprivacy', reservationsEnabled: true };
-  command(s, { action: 'save-item', item: { title: 'Testobject', category: 'keramiek', description: 'Een testobject', priceCents: 18500, date: '', material: '', dimensions: '', maker: '', condition: 'Test', publication: 'published', photos: [{ id: photoId, alt: 'Testfoto' }] } });
+  command(s, { action: 'save-item', item: { title: 'Testobject', category: 'keramiek', description: 'Een testobject', priceCents: 18500, date: '', material: '', dimensions: '', maker: '', condition: 'Test', publication: 'published', photos: [{ id: photoId, alt: 'Testfoto' }, { id: backPhotoId, alt: 'Achterkant' }] } });
   return s;
 }
 function payload(s: Store, email = 'customer@example.com') { return { itemId: s.items[0].id, expectedPrice: s.items[0].priceCents, expectedVersion: s.items[0].version, contact: { name: 'Test Klant', email, phone: '', channel: 'email' }, emailConfirmation: email, message: 'Een test', termsVersion: s.settings.termsVersion, accepted: true, website: '', key: randomUUID() }; }
@@ -101,7 +105,20 @@ test('partial payment prevents release; refund permits cancellation', () => { co
 test('paid completion records purchased history and keeps stock sold', () => { const s = fixture(); reserve(s, payload(s)); const r = s.reservations[0]; command(s, { action: 'payment', id: r.id, version: r.version, key: randomUUID(), type: 'receipt', amountCents: 18500, date: new Date().toISOString(), note: '' }); command(s, { action: 'reservation', id: r.id, version: r.version, operation: 'complete' }); assert.equal(r.fulfilment, 'fulfilled'); assert.equal(availability(s, r.itemId), 'sold'); assert.throws(() => reserve(s, payload(s)), /gereserveerd of verkocht/); });
 test('overdue review never releases stock and does not duplicate reminders', () => { const s = fixture(); reserve(s, payload(s)); s.reservations[0].deadline = new Date(0).toISOString(); reviewOverdue(s); reviewOverdue(s); assert.equal(availability(s, s.items[0].id), 'reserved'); assert.equal(s.emails.filter(m => m.kind === 'reminder').length, 1); });
 test('public projections exclude customer and owner private records', () => { const s = fixture(); const result = reserve(s, payload(s)); const publicData = JSON.stringify(catalogue(s)); assert.ok(!publicData.includes('customer@example.com')); assert.ok(!publicData.includes(s.settings.iban)); assert.ok(!JSON.stringify(adminView(s)).includes('tokenHash')); assert.ok(!JSON.stringify(publicReservation(s.reservations[0])).includes(result.token!)); });
-test('direct sales share stock exclusion and customer purchase history', () => { const s = fixture(); command(s, { action: 'save-customer', customer: { name: 'Direct Klant', email: 'direct@example.com', phone: '', channel: 'email', notes: '' } }); const input = { action: 'direct-sale', itemId: s.items[0].id, customerId: s.customers[0].id, key: randomUUID() }; command(s, input); command(s, input); assert.equal(s.reservations.length, 1); assert.equal(s.reservations[0].status, 'completed'); assert.equal(netPaid(s.reservations[0]), 18500); assert.throws(() => reserve(s, payload(s)), /gereserveerd of verkocht/); });
+test('direct sales require the exact confirmed price and version and share stock exclusion', () => {
+  const s = fixture(), item = s.items[0];
+  command(s, { action: 'save-customer', customer: { name: 'Direct Klant', email: 'direct@example.com', phone: '', channel: 'email', notes: '' } });
+  const input = { action: 'direct-sale', itemId: item.id, customerId: s.customers[0].id, key: randomUUID(), expectedPrice: item.priceCents, version: item.version };
+  assert.throws(() => command(s, { ...input, version: undefined }));
+  assert.throws(() => command(s, { ...input, expectedPrice: 500 }), /prijs is gewijzigd/);
+  assert.throws(() => command(s, { ...input, version: item.version + 1 }), /prijs is gewijzigd/);
+  assert.equal(s.reservations.length, 0);
+  command(s, input); command(s, input);
+  assert.equal(s.reservations.length, 1);
+  assert.equal(s.reservations[0].status, 'completed');
+  assert.equal(netPaid(s.reservations[0]), 18500);
+  assert.throws(() => reserve(s, payload(s)), /gereserveerd of verkocht/);
+});
 test('database persistence and rollback cover the entire reservation and outbox', () => { transact(s => Object.assign(s, fixture())); const input = transact(s => payload(s)); assert.throws(() => transact(s => { reserve(s, input); throw new Error('simulate crash'); }), /simulate crash/); assert.equal(transact(s => s.reservations.length), 0); assert.equal(transact(s => s.emails.length), 0); transact(s => reserve(s, input)); assert.equal(transact(s => s.reservations.length), 1); });
 test('separate processes racing for one work produce exactly one committed reservation', async () => {
   transact(s => Object.assign(s, fixture()));
@@ -112,7 +129,27 @@ test('separate processes racing for one work produce exactly one committed reser
   });
   const results = await Promise.all([run(one), run(two)]); assert.deepEqual(results.sort(), [0, 2]); assert.equal(transact(s => s.reservations.length), 1); assert.equal(transact(s => s.emails.length), 2);
 });
-test('customer merge preserves purchases and notes without rewriting contact snapshots', () => { const s = fixture(); reserve(s, payload(s)); const source = s.customers[0]; source.notes = 'Oorspronkelijke notitie'; command(s, { action: 'save-customer', customer: { name: 'Doel Klant', email: 'target@example.com', phone: '', channel: 'email', notes: 'Bestaande notitie' } }); const target = s.customers[0]; command(s, { action: 'merge-customers', sourceId: source.id, targetId: target.id }); assert.equal(s.customers.length, 1); assert.equal(s.reservations[0].customerId, target.id); assert.equal(s.reservations[0].contact.email, 'customer@example.com'); assert.ok(target.notes.includes('Oorspronkelijke notitie')); assert.ok(target.notes.includes('Bestaande notitie')); });
+test('customer saves and merges protect both editing versions and preserve purchase history', () => {
+  const s = fixture(); reserve(s, payload(s));
+  const source = s.customers[0];
+  delete source.version; // A persisted record predating customer versioning.
+  const change = { action: 'save-customer', customer: { ...source, notes: 'Oorspronkelijke notitie', version: 1 } };
+  command(s, change);
+  assert.equal(source.version, 2);
+  assert.throws(() => command(s, change), /elders gewijzigd/);
+  assert.throws(() => command(s, { ...change, customer: { ...source, version: undefined } }), /elders gewijzigd/);
+  command(s, { action: 'save-customer', customer: { name: 'Doel Klant', email: 'target@example.com', phone: '', channel: 'email', notes: 'Bestaande notitie' } });
+  const target = s.customers[0];
+  const merge = { action: 'merge-customers', sourceId: source.id, targetId: target.id, sourceVersion: 2, targetVersion: 1 };
+  assert.throws(() => command(s, { ...merge, sourceVersion: 1 }), /gewijzigd/);
+  assert.throws(() => command(s, { ...merge, targetVersion: 2 }), /gewijzigd/);
+  command(s, merge);
+  assert.equal(s.customers.length, 1);
+  assert.equal(target.version, 2);
+  assert.equal(s.reservations[0].customerId, target.id);
+  assert.equal(s.reservations[0].contact.email, 'customer@example.com');
+  assert.ok(target.notes.includes('Oorspronkelijke notitie')); assert.ok(target.notes.includes('Bestaande notitie'));
+});
 test('owner correction updates only reservation contact and future email previews', () => { const s = fixture(); reserve(s, payload(s)); const r = s.reservations[0]; command(s, { action: 'correct-contact', id: r.id, version: r.version, contact: { ...r.contact, email: 'corrected@example.com' } }); command(s, { action: 'reservation', id: r.id, version: r.version, operation: 'resend' }); assert.equal(s.customers[0].email, 'customer@example.com'); assert.equal(s.emails[0].to, 'corrected@example.com'); assert.ok(s.emails.some(m => m.to === 'customer@example.com')); });
 test('owner updates reject stale versions and preserve paid stock on cancellation failure', () => { const s = fixture(); reserve(s, payload(s)); const r = s.reservations[0]; assert.throws(() => command(s, { action: 'reservation', id: r.id, version: r.version - 1, operation: 'cancel' }), /gewijzigd/); assert.equal(availability(s, r.itemId), 'reserved'); assert.throws(() => command(s, { action: 'save-settings', settings: s.settings, version: 0 }), /gewijzigd/); });
 test('overpayment remains visible and must be refunded before final completion', () => { const s = fixture(); reserve(s, payload(s)); const r = s.reservations[0]; const entry = { action: 'payment', id: r.id, version: r.version, key: randomUUID(), type: 'receipt', amountCents: 20000, date: new Date().toISOString(), note: '' }; command(s, entry); assert.throws(() => command(s, { action: 'reservation', id: r.id, version: r.version, operation: 'complete' }), /te veel ontvangen/); command(s, { ...entry, version: r.version, key: randomUUID(), type: 'refund', amountCents: 1500 }); command(s, { action: 'reservation', id: r.id, version: r.version, operation: 'complete' }); assert.ok(r.completedAt); assert.equal(netPaid(r), r.priceCents); });
@@ -152,9 +189,12 @@ test('material correction keeps the old code reserved and preserves product iden
   command(s, { action: 'change-material', id, version: item.version, materialGroup: 'G' });
   assert.equal(item.id, id);
   assert.equal(item.productNumber, 'G1');
+  assert.equal(item.category, 'glas');
   assert.deepEqual(item.previousNumbers, ['K1']);
+  item.category = 'vazen';
   command(s, { action: 'change-material', id, version: item.version, materialGroup: 'K' });
   assert.equal(item.productNumber, 'K2');
+  assert.equal(item.category, 'vazen');
   assert.deepEqual(item.previousNumbers, ['K1', 'G1']);
 });
 test('simultaneous draft creation and retries issue unique permanent product numbers', async () => {
@@ -241,8 +281,7 @@ test('cart orders racing across processes claim all lines once, and rollback cov
   assert.equal(transact(state => state.reservations.length), 1); assert.equal(transact(state => state.emails.length), 2);
   assert.ok(transact(state => catalogue(state).objects.every(i => i.availability === 'reserved')));
 });
-test('private status polling does not exhaust the limit for creating a new cart order', async () => {
-  const { checkout } = await import('./service');
+test('private status polling and retries after closure can recover a confirmed order without placing another', async () => {
   const { NextRequest } = await import('next/server');
   const { POST } = await import('../../app/api/reservations/route');
   const s = fixture(); command(s, { action: 'save-item', item: { ...s.items[0], id: undefined, title: 'Tweede object' } });
@@ -254,7 +293,16 @@ test('private status polling does not exhaust the limit for creating a new cart 
   const input = { items: [{ itemId: available.id, expectedPrice: available.priceCents, expectedVersion: available.version }], contact: payload(s).contact, message: '', termsVersion: '1', accepted: true, website: '', key: randomUUID() };
   const response = await POST(request(input)); assert.equal(response.status, 200);
   assert.equal(transact(state => state.reservations.length), 2);
-  assert.ok(!JSON.stringify(await response.json()).includes('customer@example.com'));
+  const confirmed = await response.json();
+  assert.ok(!JSON.stringify(confirmed).includes('customer@example.com'));
+  transact(state => { state.settings.requestsEnabled = false; });
+  const recovered = await POST(request(input));
+  assert.equal(recovered.status, 200);
+  assert.equal((await recovered.json()).token, confirmed.token);
+  const closed = await POST(request({ ...input, key: randomUUID() }));
+  assert.equal(closed.status, 409);
+  assert.equal((await closed.json()).rejected, true);
+  assert.equal(transact(state => state.reservations.length), 2);
 });
 
 test('real photo collection can be reserved with an email before prices, bank details or email sending are configured', async () => {
@@ -280,9 +328,14 @@ test('unknown prices cannot be marked paid; owner prepares an actual bank agreem
   assert.throws(() => command(s, { action: 'reservation', id: r.id, version: r.version, operation: 'pickup' }), /prijs en volledige betaling/);
   const prepare = () => ({ action: 'prepare-payment', id: r.id, version: r.version, prices: [{ itemId: 'H031', priceCents: 12500 }, { itemId: 'K001', priceCents: 4500 }] });
   assert.throws(() => command(s, prepare()), /rekeningnummer/); assert.equal(r.paymentPending, true);
-  s.settings.iban = 'BE68539007547034'; s.settings.beneficiary = 'Test';
+  const originalPickup = s.settings.pickup;
+  command(s, { action: 'save-settings', version: s.settingsVersion, settings: {
+    ...s.settings, iban: 'BE68539007547034', beneficiary: 'Test', deadlineDays: 15, pickup: 'Nieuwe afspraak',
+  } });
   assert.throws(() => command(s, { ...prepare(), prices: [{ itemId: 'H031', priceCents: 12500 }, { itemId: 'H031', priceCents: 4500 }] }), /elk object/);
   command(s, prepare()); assert.equal(r.priceCents, 17000); assert.equal(r.pricePending, false); assert.equal(r.paymentPending, false);
+  assert.equal(r.bank.instructions, originalPickup);
+  assert.ok(Math.abs(Date.parse(r.deadline) - Date.parse(paymentDeadline(3))) < 5000);
   assert.equal(publicReservation(r).bank.iban, 'BE68539007547034'); assert.ok(s.emails[0].body.includes('BE68539007547034'));
   assert.ok(s.emails.every(m => m.status === 'preview'));
   command(s, { action: 'payment', id: r.id, version: r.version, key: randomUUID(), type: 'receipt', amountCents: 17000, date: new Date().toISOString(), note: '' });
@@ -332,7 +385,7 @@ test('photo updates reject stale writers, duplicate photos and unknown items', (
   assert.throws(() => command(s, request), /elders gewijzigd/);
   assert.throws(() => command(s, { ...request, version: item.version, photos: [item.photos[0], item.photos[0]] }), /één keer/);
   assert.throws(() => command(s, { ...request, id: randomUUID() }), /niet gevonden/);
-  assert.throws(() => command(s, { ...request, version: item.version, photos: [] }), /minstens één foto/);
+  assert.throws(() => command(s, { ...request, version: item.version, photos: [] }), /minstens 2/);
 });
 
 test('photo ordering is persisted across database reloads before completing a draft', () => {
@@ -371,6 +424,8 @@ test('public source catalogue follows the saved photo order without publishing d
   assert.equal(projection.priceCents, undefined);
   assert.ok(!JSON.stringify(projection).includes('Privé'));
   assert.equal(s.items[0].publication, 'draft');
+  const result = checkout(s, { ...payload(s), items: [{ itemId: source.id, expectedPrice: null, expectedVersion: 1 }] });
+  assert.equal(result.lines[0].image, projection.image);
 });
 
 test('private uploads in an imported draft are never exposed through the public source catalogue', async () => {
@@ -491,4 +546,78 @@ test('Katrien can register a timely bank transfer after the cart hold has expire
   assert.equal(availability(s, item.id), 'sold');
   assert.equal(reservation.reference, result.reference);
   assert.equal(s.emails.length, 2);
+});
+
+test('Belgian bank times reject nonexistent dates and ambiguous hours and respect the exact deadline', () => {
+  assert.equal(belgianInstant('2026-03-29', '02:30'), null);
+  assert.equal(belgianInstant('2026-10-25', '02:30'), null);
+  assert.equal(belgianInstant('2026-02-29', '09:30'), null);
+  assert.equal(belgianInstant('2026-07-01', '09:15'), '2026-07-01T07:15:00.000Z');
+  assert.equal(belgianInstant('2026-01-01', '09:15:45'), '2026-01-01T08:15:45.000Z');
+  assert.equal(paymentDeadline(1, Date.parse('2026-03-28T01:30:00Z')), '2026-03-29T01:30:00.000Z');
+  assert.equal(paymentDeadline(1, Date.parse('2026-10-24T00:30:00Z')), '2026-10-25T01:30:00.000Z');
+  for (const [time, expected] of [['09:59:59', 'active'], ['10:00:00', 'active'], ['10:00:01', 'expired']]) {
+    const s = fixture();
+    checkout(s, { ...payload(s), items: [{ itemId: s.items[0].id, expectedPrice: 18500, expectedVersion: 1 }] });
+    const r = s.reservations[0];
+    r.deadline = belgianInstant('2025-03-15', '10:00')!;
+    expireOrders(s);
+    const payment = { action: 'payment', type: 'receipt', id: r.id, version: r.version, key: randomUUID(), amountCents: 18500, note: '' };
+    assert.throws(() => command(s, { ...payment, date: new Date(Date.now() + 60000).toISOString() }), /toekomst/);
+    assert.throws(() => command(s, { ...payment, date: belgianInstant('2025-03-15', '00:00'), dateOnly: true }), /tijdstip/);
+    command(s, { ...payment, date: belgianInstant('2025-03-15', time) });
+    assert.equal(r.status, expected);
+  }
+});
+
+test('checkout rejects a superseded pickup agreement while confirmed reservations keep their snapshot', () => {
+  const s = fixture(), original = payload(s);
+  const first = reserve(s, original);
+  const pickup = s.settings.pickup;
+  for (const update of [{ pickup: 'Nieuwe afspraak' }, { deadlineDays: 7 }, { terms: 'Andere afspraken' }, { privacy: 'Nieuwe informatie' }]) {
+    const termsVersion = s.settings.termsVersion;
+    command(s, { action: 'save-settings', version: s.settingsVersion, settings: { ...s.settings, ...update } });
+    assert.notEqual(s.settings.termsVersion, termsVersion);
+    assert.throws(() => checkout(s, { ...payload(s), termsVersion, items: [{ itemId: s.items[0].id, expectedPrice: 18500, expectedVersion: 1 }] }), /voorwaarden/);
+  }
+  assert.deepEqual(reserve(s, original), first);
+  assert.equal(s.reservations[0].bank.instructions, pickup);
+});
+
+test('a photo-only save cannot remove the second photo of a published object', () => {
+  const s = fixture(), item = s.items[0];
+  item.materialGroup = 'K';
+  const one = item.photos.slice(0, 1);
+  assert.throws(() => command(s, { action: 'save-item-photos', id: item.id, version: item.version, photos: one }), /minstens 2/);
+  assert.throws(() => command(s, { action: 'save-item', item: { ...item, photos: one } }), /minstens 2/);
+  assert.equal(item.photos.length, 2);
+  assert.equal(item.version, 1);
+});
+
+test('product saves can return only the changed item and still enforce versions and creation retries', async () => {
+  const { NextRequest } = await import('next/server');
+  const { POST } = await import('../../app/api/store/route');
+  const { authenticate } = await import('./local-auth');
+  process.env.ADMIN_PASSWORD = 'isolated-item-test';
+  try {
+    transact(s => Object.assign(s, initialStore(), { itemNumbers: {} }));
+    const cookie = `lothuus-owner=${authenticate('isolated-item-test')}`;
+    const save = (payload: unknown, compact = true) => POST(new NextRequest('http://localhost:3000/api/store', {
+      method: 'POST', headers: { origin: 'http://localhost:3000', cookie, ...(compact && { 'X-Return-Item': '1' }) }, body: JSON.stringify(payload),
+    }));
+    const create = { action: 'save-item', item: { ...fixture().items[0], id: undefined, creationKey: randomUUID(), publication: 'draft', materialGroup: 'K' } };
+    const initial = await (await save(create)).json();
+    assert.deepEqual(Object.keys(initial), ['item']);
+    assert.equal(initial.item.productNumber, 'K1');
+    assert.deepEqual(await (await save(create)).json(), initial);
+    const photoSave = { action: 'save-item-photos', id: initial.item.id, version: 1, photos: initial.item.photos };
+    const photos = await (await save(photoSave)).json();
+    assert.equal(photos.item.version, 2);
+    assert.equal((await save(photoSave)).status, 409);
+    const changed = await (await save({ action: 'change-material', id: initial.item.id, version: 2, materialGroup: 'G' })).json();
+    assert.equal(changed.item.category, 'glas');
+    const full = await (await save({ action: 'save-item', item: changed.item }, false)).json();
+    assert.equal(full.items[0].version, 4);
+    assert.deepEqual(full.customers, []);
+  } finally { delete process.env.ADMIN_PASSWORD; }
 });

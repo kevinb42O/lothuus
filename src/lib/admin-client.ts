@@ -17,8 +17,13 @@ export async function adminApi(path: string, body?: unknown, method?: string) {
   if (response.status === 304 && cached) return cached;
   const result = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && generation === started) { storeCache = undefined; storeTag = undefined; }
-    throw new Error(result.error || 'De verbinding is onderbroken. Probeer opnieuw.');
+    if (response.status === 401 && generation === started) {
+      invalidateStoreCache();
+      if (path !== '/api/session' && typeof window !== 'undefined') {
+        window.dispatchEvent(new window.Event('admin-session-expired'));
+      }
+    }
+    throw Object.assign(new Error(result.error || 'De verbinding is onderbroken. Probeer opnieuw.'), { status: response.status });
   }
   // A read started before a save or login must never replace the newer cache.
   if (path === '/api/store' && generation === started) { storeCache = result; storeTag = response.headers.get('etag') || undefined; }

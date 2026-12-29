@@ -35,7 +35,8 @@ export async function savePhoto(file:File) {
     const dir=join(dataDirectory(),'images');await mkdir(dir,{recursive:true,mode:0o700});
     for(const [size,body] of variants) await writeFile(join(dir,`${id}-${size}.webp`),body,{mode:0o600});
   }
-  return {id,alt:file.name.replace(/\.[^.]+$/,'').slice(0,240)||'Productfoto'};
+  // The editor supplies a per-photo fallback once it knows the product and position.
+  return { id, alt: '' };
 }
 export async function readPhoto(id:string,size:string):Promise<BodyInit|null> {
   if(cloudMode()) {

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowDown, ArrowLeft, ArrowUpRight } from 'lucide-react';
-import { pickupCollectionHash } from '@/lib/collection';
+import { pickupCollectionHashes } from '@/lib/collection';
 import './pickup.css';
 
 export const metadata: Metadata = {
@@ -11,8 +11,10 @@ export const metadata: Metadata = {
   alternates: { canonical: '/afhalen' },
 };
 
-export default function PickupPage() {
-  const collectionHref = `/${pickupCollectionHash}`;
+export default async function PickupPage({ searchParams }: { searchParams: Promise<{ van?: string | string[] }> }) {
+  const { van } = await searchParams;
+  const destination = pickupCollectionHashes.find((_, index) => String(index + 1) === van);
+  const collectionHref = `/${destination ?? '#collectie'}`;
 
   return <div className="pickup-page">
     <header className="pickup-header">

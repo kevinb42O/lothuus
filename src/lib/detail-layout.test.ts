@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detailLayout } from './detail-layout';
 
+test('a portrait leaves room to browse and scroll on a short touch screen', () => {
+  const layout = detailLayout(.75, { width: 600, height: 500 }, false, 68);
+  assert.equal(layout.mode, 'stacked');
+  assert.ok(layout.photoHeight < 250);
+  assert.equal(layout.photoWidth / layout.photoHeight, .75);
+});
+
 test('detail frames fit the viewport and reserve a readable desktop text column', () => {
   for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 }, { width: 820, height: 600 }, { width: 701, height: 480 }, { width: 700, height: 600 }, { width: 390, height: 844 }]) {
     for (const ratio of [.3, .75, 1, 4 / 3, 2.5]) for (const zoom of [false, true]) {

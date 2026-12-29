@@ -32,7 +32,13 @@ test('an unchanged catalogue keeps its tag without parsing an empty 304 body', a
   });
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 304 }));
   assert.deepEqual(await requestCatalogue('"current"'), { data: null, tag: '"current"' });
-  assert.deepEqual(deadlines, [120_000], 'slow connections get two minutes to download the body');
+  assert.deepEqual(deadlines, [20_000]);
+});
+
+test('a timeout gives the visitor control instead of stacking several slow requests', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => { throw new DOMException('Timed out', 'TimeoutError'); });
+  await assert.rejects(requestCatalogue(), /Timed out/);
+  assert.equal(request.mock.callCount(), 1);
 });
 
 test('persistent failures stop after three attempts', async t => {

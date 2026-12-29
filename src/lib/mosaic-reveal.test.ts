@@ -14,4 +14,5 @@ test('keyboard expansion above the sticky navigation is brought below it', () =>
 test('a viewport shorter than the card prioritizes the caption without oscillating', () => {
   assert.equal(mosaicRevealDelta(150, 500, 92, 384), 266);
   assert.equal(mosaicRevealDelta(-116, 500, 92, 384), 0);
+  assert.equal(mosaicRevealDelta(-284, 294, 92, 374), -364);
 });

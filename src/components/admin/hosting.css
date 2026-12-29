@@ -113,3 +113,6 @@
 .hc-faq-item p { font-size: 13px; line-height: 1.75; color: var(--a-muted); margin: 0; padding: 0 0 22px; max-width: 75ch; }
 
 .hc-recommended .hc-plan-heading > span { padding: 4px 8px; border-radius: 4px; background: var(--a-soft); color: var(--a-ink); }
+.hc-compare > summary { cursor: pointer; font-weight: 600; padding-block: 14px; border-block: 1px solid var(--a-line); }
+.hc-compare[open] > summary { margin-bottom: 20px; }
+.hc-root > * { min-width: 0; }

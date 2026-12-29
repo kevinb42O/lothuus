@@ -54,10 +54,23 @@ export function useVisibleMosaicPhotos(grid: RefObject<HTMLDivElement | null>, r
       }
       schedule();
     };
+    // Arrow/Home/End focus may be offscreen even when the image is not mounted yet.
+    // Keep keyboard access independent of hover enlargement and image decoding.
+    const focus = (event: FocusEvent) => {
+      schedule();
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !target.matches(':focus-visible') || inFlight()) return;
+      const rect = target.getBoundingClientRect();
+      const toolbar = element.closest('.collection-section')?.querySelector('.collection-navbar');
+      const top = (toolbar?.getBoundingClientRect().height ?? 0) + 8;
+      if (rect.top < top || rect.bottom > window.innerHeight - 8) {
+        target.scrollIntoView({ block: 'center', behavior: 'instant' });
+      }
+    };
     const phase = new MutationObserver(synchronize);
     if (entrance) phase.observe(entrance, { attributes: true, attributeFilter: ['class'] });
     element.addEventListener('load', schedule, true);
-    element.addEventListener('focusin', schedule);
+    element.addEventListener('focusin', focus);
     window.addEventListener('resize', synchronize);
     document.addEventListener('visibilitychange', synchronize);
     synchronize();
@@ -67,7 +80,7 @@ export function useVisibleMosaicPhotos(grid: RefObject<HTMLDivElement | null>, r
       observers.forEach(observer => observer.disconnect());
       phase.disconnect();
       element.removeEventListener('load', schedule, true);
-      element.removeEventListener('focusin', schedule);
+      element.removeEventListener('focusin', focus);
       window.removeEventListener('resize', synchronize);
       document.removeEventListener('visibilitychange', synchronize);
     };

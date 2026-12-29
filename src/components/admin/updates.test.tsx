@@ -58,3 +58,45 @@ test('failed loading can be retried and never marks updates viewed; logout disca
     assert.equal(ui.container.querySelector('[data-count]')!.textContent, '0');
   } finally { await act(async () => root.unmount()); globalThis.fetch = previousFetch; ui.cleanup(); }
 });
+
+test('returning to the dashboard refreshes old updates without losing the list or flagging known entries', async t => {
+  const ui = setupDom(), previousFetch = globalThis.fetch;
+  const { createRoot } = await import('react-dom/client');
+  const { useUpdates, Updates } = await import('./updates');
+  const root = createRoot(ui.container);
+  const recent = { ...update, id: 'later', title: 'Je bestellingen', action: { label: 'Bestellingen bekijken', target: 'reservations' } };
+  let calls = 0, target = '';
+  Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+  localStorage.setItem('lothuus-updates-viewed-v1', JSON.stringify([update.id]));
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 2) throw new TypeError('offline');
+    return Response.json({ updates: calls > 2 ? [recent, update] : [update] });
+  };
+  function Harness() {
+    return <Updates state={useUpdates(true)} onNavigate={value => { target = value; }} />;
+  }
+  const focus = async () => act(async () => {
+    window.dispatchEvent(new window.Event('focus'));
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await settle();
+  });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    await act(async () => { root.render(<Harness />); await settle(); });
+    await focus();
+    assert.equal(calls, 1);
+    t.mock.timers.tick(300_001);
+    await focus();
+    assert.equal(calls, 2);
+    assert.ok(ui.container.querySelector('.au-entry'));
+    assert.equal(ui.container.querySelector('.au-new'), null);
+    await focus();
+    assert.equal(calls, 3);
+    assert.equal(ui.container.querySelectorAll('.au-new').length, 1);
+    assert.equal(ui.container.querySelector('.au-new')!.closest('article')!.querySelector('h2')!.textContent, recent.title);
+    assert.match(localStorage.getItem('lothuus-updates-viewed-v1')!, /later/);
+    await act(async () => button(ui.container, recent.action.label).click());
+    assert.equal(target, 'reservations');
+  } finally { await act(async () => root.unmount()); t.mock.timers.reset(); globalThis.fetch = previousFetch; ui.cleanup(); }
+});

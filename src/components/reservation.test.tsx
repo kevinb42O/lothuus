@@ -45,7 +45,7 @@ test('a lost checkout response is recovered after the catalogue changes and the 
   };
   try {
     await act(async () => { root.render(render()); });
-    await act(async () => { button(ui.container, 'Verder naar betalen').click(); });
+    await act(async () => { button(ui.container, 'Verder naar je gegevens').click(); });
     const form = ui.container.querySelector<HTMLFormElement>('.checkout-form')!;
     form.querySelector<HTMLInputElement>('[name="accepted"]')!.checked = true;
     await act(async () => { form.dispatchEvent(new ui.dom.window.Event('submit', { bubbles: true, cancelable: true })); await settle(); });
@@ -55,11 +55,11 @@ test('a lost checkout response is recovered after the catalogue changes and the 
     await act(async () => { failFirst(); await settle(); });
     assert.equal(store.reservations.length, 1);
     assert.equal(attempt.current?.unconfirmed, true);
-    assert.equal(button(ui.container, 'Bevestiging opnieuw ophalen').disabled, false);
+    assert.equal(button(ui.container, 'Reservering opnieuw proberen').disabled, false);
     await act(async () => { root.unmount(); });
     root = createRoot(ui.container);
     await act(async () => { root.render(render(true)); });
-    await act(async () => { button(ui.container, 'Bevestiging opnieuw ophalen').click(); await settle(); });
+    await act(async () => { button(ui.container, 'Reservering opnieuw proberen').click(); await settle(); });
     assert.deepEqual(requests[1], requests[0]);
     assert.equal(store.reservations.length, 1);
     assert.deepEqual(ordered, [available.id]);
@@ -88,4 +88,119 @@ test('the private reservation fragment survives a failed request, retry and page
     assert.equal(requests, 3); assert.equal(ui.dom.window.location.hash, `#${token}`);
     assert.match(ui.container.textContent || '', /LT-TEST/);
   } finally { await act(async () => { root.unmount(); }); globalThis.fetch = originalFetch; ui.cleanup(); }
+});
+
+test('only available objects enter the quote and changed selections or terms clear consent', async () => {
+  const ui = setupDom(), originalFetch = globalThis.fetch;
+  const { createRoot } = await import('react-dom/client');
+  const { SelectionDialog } = await import('./reservation');
+  const root = createRoot(ui.container);
+  const items = objects.slice(0, 3).map((o, index) => ({ ...o, priceCents:index === 2 ? undefined : 1200, availability:index === 2 ? 'reserved' as const : 'available' as const }));
+  const settings = { ...initialStore().settings, terms:'Aanvullende afspraken', privacy:'Test privacy', acceptsReservations:true, ready:true };
+  const draft = {name:'Proefklant', email:'klant@example.invalid', phone:'', message:''};
+  const attempt: { current: CheckoutAttempt | null } = { current:null };
+  const ordered: string[] = [];
+  const render = (count:number, version = '1', offline = false) => <SelectionDialog objects={items.slice(3-count)} settings={offline ? null : {...settings,termsVersion:version}} catalogueError={offline} draft={draft} onDraft={()=>{}} attempt={attempt} onClose={()=>{}} onOpen={()=>{}} onRemove={()=>{}} onRefresh={()=>{}} onOrdered={ids=>ordered.push(...ids)} />;
+  const accepted = () => ui.container.querySelector<HTMLInputElement>('[name=accepted]')!;
+  const click = (name:string) => act(async () => {button(ui.container,name).click();await settle();});
+  globalThis.fetch = async (_, options) => {
+    const payload = JSON.parse(String(options?.body));
+    assert.deepEqual(payload.items.map((v: {itemId:string})=>v.itemId), [items[1].id]);
+    assert.equal(payload.termsVersion,'2');
+    return Response.json({status:'completed',title:'Vaas',reference:'LT-TEST'});
+  };
+  try {
+    await act(async () => root.render(render(3)));
+    assert.match(ui.container.querySelector('.cart-total')!.textContent!, /24,00/);
+    await click('Verder met 2 objecten');
+    assert.match(ui.container.textContent!,/Aanvullende afspraken/);
+    assert.equal(ui.container.querySelectorAll('.cart-summary li').length,2);
+    await act(async () => root.render(render(3,'1',true)));
+    assert.match(ui.container.textContent!,/Beschikbaarheid niet bijgewerkt/);
+    assert.doesNotMatch(ui.container.textContent!,/Je reserveert voor\s+dagen|afspraken zijn gewijzigd/);
+    assert.equal(button(ui.container,'Selectie reserveren').disabled,true);
+    await act(async () => root.render(render(3)));
+    accepted().checked = true;
+    await click('Terug naar je selectie');
+    await act(async () => root.render(render(2)));
+    await click('Verder met 1 object');
+    assert.equal(accepted().checked,false);
+    accepted().checked = true;
+    await act(async () => root.render(render(2,'2')));
+    assert.equal(accepted().checked,false);
+    assert.equal(button(ui.container,'Selectie reserveren').disabled,true);
+    await click('Terug naar je selectie');
+    await click('Verder met 1 object');
+    assert.equal(ui.container.querySelector<HTMLInputElement>('[name=email]')!.value,draft.email);
+    accepted().checked = true;
+    await click('Selectie reserveren');
+    assert.deepEqual(ordered,[items[1].id]);
+  } finally {await act(async()=>root.unmount());globalThis.fetch=originalFetch;ui.cleanup();}
+});
+
+test('retry before the first successful send reuses the same key and definitive refusals unlock the form',async()=>{
+  const ui=setupDom(),originalFetch=globalThis.fetch;
+  const {createRoot}=await import('react-dom/client');
+  const {SelectionDialog}=await import('./reservation');
+  const root=createRoot(ui.container);
+  const attempt:{current:CheckoutAttempt|null}={current:null};
+  const keys:string[]=[];
+  const click = (name:string) => act(async () => {button(ui.container,name).click();await settle();});
+  globalThis.fetch=async(_,options)=>{
+    keys.push(JSON.parse(String(options?.body)).key);
+    if(keys.length===1)throw new TypeError('offline');
+    return Response.json({error:'Te veel pogingen.',rejected:true},{status:429});
+  };
+  try{
+    await act(async()=>root.render(<SelectionDialog objects={[objects[0]]} settings={{...initialStore().settings,acceptsReservations:true,ready:false}} draft={{name:'Test',email:'user@example.invalid',phone:'',message:''}} onDraft={()=>{}} attempt={attempt} onClose={()=>{}} onOpen={()=>{}} onRemove={()=>{}} onRefresh={()=>{}} onOrdered={()=>{throw new Error('Rejected order')}}/>));
+    await click('Verder naar je gegevens');
+    ui.container.querySelector<HTMLInputElement>('[name=accepted]')!.checked=true;
+    await click('Selectie reserveren');
+    assert.match(ui.container.textContent!,/alsnog/);
+    await click('Reservering opnieuw proberen');
+    assert.equal(keys.length,2);
+    assert.equal(keys[0],keys[1]);
+    assert.equal(attempt.current,null);
+    assert.equal(button(ui.container,'Selectie reserveren').disabled,false);
+    assert.match(ui.container.textContent!,/Te veel pogingen/);
+  }finally{await act(async()=>root.unmount());globalThis.fetch=originalFetch;ui.cleanup();}
+});
+
+test('overdue partial payments hide bank instructions and expired reservations can be refreshed',async()=>{
+  const ui=setupDom(),originalFetch=globalThis.fetch;
+  const {createRoot}=await import('react-dom/client');
+  const {ReservationConfirmation}=await import('./reservation');
+  const root=createRoot(ui.container);
+  const result={id:'order',reference:'LT-TEST',title:'Vaas',priceCents:3000,paidCents:500,status:'active',deadline:new Date(0).toISOString(),bank:{beneficiary:'Test',iban:'IBAN-NIET-TONEN',instructions:''},local:true,token:'a'.repeat(64)};
+  let calls=0;
+  globalThis.fetch=async()=>Response.json(++calls===1?{...result,status:'expired'}:{...result,paidCents:3000});
+  try{
+    await act(async()=>root.render(<ReservationConfirmation result={result}/>));
+    assert.match(ui.container.textContent!,/ontvangen/);
+    assert.doesNotMatch(ui.container.textContent!,/IBAN-NIET-TONEN|Betaal uiterlijk/);
+    await act(async()=>{button(ui.container,'Status vernieuwen').click();await settle();});
+    assert.match(ui.container.textContent!,/vervallen/);
+    await act(async()=>{button(ui.container,'Status vernieuwen').click();await settle();});
+    assert.match(ui.container.textContent!,/betaling is bevestigd/);
+  }finally{await act(async()=>root.unmount());globalThis.fetch=originalFetch;ui.cleanup();}
+});
+
+test('an open confirmation stops showing bank details at the deadline and hides a revoked link', async t => {
+  const ui = setupDom(), originalFetch = globalThis.fetch;
+  const { createRoot } = await import('react-dom/client');
+  const { ReservationConfirmation } = await import('./reservation');
+  const root = createRoot(ui.container);
+  const now = Date.now();
+  const result = { id: 'order', reference: 'LT-TEST', title: 'Vaas', priceCents: 3000, paidCents: 0, status: 'active', deadline: new Date(now + 5000).toISOString(), bank: { beneficiary: 'Test', iban: 'BE-NIET-TONEN', instructions: '' }, local: true, token: 'b'.repeat(64) };
+  globalThis.fetch = async () => Response.json({}, { status: 404 });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
+  try {
+    await act(async () => root.render(<ReservationConfirmation result={result} />));
+    assert.match(ui.container.textContent!, /BE-NIET-TONEN/);
+    await act(async () => { t.mock.timers.tick(5000); });
+    assert.doesNotMatch(ui.container.textContent!, /BE-NIET-TONEN/);
+    await act(async () => { button(ui.container, 'Status vernieuwen').click(); await settle(); });
+    assert.match(ui.container.textContent!, /niet meer geldig/);
+    assert.equal(ui.container.querySelector('.order-private-link'), null);
+  } finally { await act(async () => root.unmount()); t.mock.timers.reset(); globalThis.fetch = originalFetch; ui.cleanup(); }
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { act } from 'react';
-import { setupDom, settle } from '../../test/dom';
+import { button, setupDom, settle } from '../../test/dom';
 import { initialStore } from '../../lib/backend/repository';
 import { MAX_PHOTO_BYTES } from '../../lib/media-limits';
 import type { Item } from '../../lib/backend/types';
@@ -102,5 +102,95 @@ test('saving other details preserves a legacy material description without showi
       await settle();
     });
     assert.equal(saves, 1);
+  } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; ui.cleanup(); }
+});
+
+test('the first save locks the numbering group while allowing further text edits', async t => {
+  const ui = setupDom(), originalFetch = globalThis.fetch;
+  const { createRoot } = await import('react-dom/client');
+  const { ProductEditor } = await import('./product-editor');
+  const { ToastProvider } = await import('./toasts');
+  const root = createRoot(ui.container), store = initialStore(), id = randomUUID();
+  t.after(async () => { await act(async () => root.unmount()); globalThis.fetch = originalFetch; ui.cleanup(); });
+  const calls: Item[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  globalThis.fetch = async (_, options) => {
+    const { item } = JSON.parse(String(options?.body));
+    calls.push(item);
+    await gate;
+    return Response.json({ item: { ...item, id, version: calls.length, productNumber: 'K1', createdAt: new Date().toISOString() } });
+  };
+  await act(async () => root.render(<ToastProvider><ProductEditor store={store} accountEmail="" onDirect={async () => {}} onData={() => {}} onItemSaved={() => {}} onBack={() => {}} onNext={() => {}} registerLeave={() => {}} /></ToastProvider>));
+  await act(async () => button(ui.container, 'Keramiek').click());
+  await act(async () => { ui.container.querySelector('form.pe-form')!.dispatchEvent(new ui.dom.window.Event('submit', {bubbles:true, cancelable:true})); });
+  assert.equal(calls.length, 1);
+  await act(async () => {
+    button(ui.container, 'Glas').click();
+    const title = ui.container.querySelector<HTMLInputElement>('#product-title')!;
+    Object.getOwnPropertyDescriptor(ui.dom.window.HTMLInputElement.prototype, 'value')!.set!.call(title, 'Groene vaas');
+    title.dispatchEvent(new ui.dom.window.Event('input', {bubbles:true}));
+    release(); await settle();
+  });
+  assert.equal(calls[1].materialGroup, 'K');
+  assert.equal(calls[1].title, 'Groene vaas');
+  assert.equal(calls[1].id, id);
+  assert.equal(calls[1].version, 1);
+  assert.equal(localStorage.length, 0);
+});
+
+test('a new product recovery keeps the assigned ID through more edits and clears only a confirmed copy', async () => {
+  const ui = setupDom(), originalFetch = globalThis.fetch;
+  const { createRoot } = await import('react-dom/client');
+  const { ProductEditor } = await import('./product-editor');
+  const { ToastProvider } = await import('./toasts');
+  const root = createRoot(ui.container), store = initialStore(), id = randomUUID();
+  const draft = { title: 'Vaas', description: '', date: '', dimensions: '', condition: '', price: '45,50', maker: '', material: '', materialGroup: 'K', category: 'keramiek', publication: 'draft', photos: [], editorReady: false };
+  localStorage.setItem('lothuus:product:new', JSON.stringify({ draft, creationKey: randomUUID() }));
+  const calls: Item[] = [];
+  globalThis.fetch = async (_, options) => {
+    const { item } = JSON.parse(String(options?.body));
+    calls.push(item);
+    const record = { ...item, id, version: calls.length, productNumber: 'K1', createdAt: new Date().toISOString() };
+    return Response.json({ item: record });
+  };
+  const editor = (key: number) => <ToastProvider><ProductEditor key={key} store={store} accountEmail="" onDirect={async () => {}} onData={() => {}} onItemSaved={record => { store.items = [record]; }} onBack={() => {}} onNext={() => {}} registerLeave={() => {}} /></ToastProvider>;
+  const edit = async (value: string) => act(async () => {
+    const title = ui.container.querySelector<HTMLInputElement>('#product-title')!;
+    Object.getOwnPropertyDescriptor(ui.dom.window.HTMLInputElement.prototype, 'value')!.set!.call(title, value);
+    title.dispatchEvent(new ui.dom.window.Event('input', { bubbles: true }));
+  });
+  const click = async (text: string) => act(async () => { button(ui.container, text).click(); await settle(); });
+  try {
+    await act(async () => root.render(editor(1)));
+    await click('Invoer herstellen');
+    await click('Opslaan en volgend');
+    assert.equal(calls.length, 1);
+    assert.equal(localStorage.length, 0);
+    await edit('Vaas met oor');
+    const key = Object.keys(localStorage)[0];
+    assert.equal(JSON.parse(localStorage.getItem(key)!).itemId, id);
+    assert.equal(JSON.parse(localStorage.getItem(key)!).version, 1);
+    await act(async () => root.render(editor(2)));
+    await click('Invoer herstellen');
+    await click('Opslaan en volgend');
+    assert.equal(calls[1].id, id);
+    assert.equal(calls[1].version, 1);
+    assert.equal(calls[1].title, 'Vaas met oor');
+    assert.equal(localStorage.length, 0);
+    await edit('Toch een kruik');
+    await edit('Vaas met oor');
+    assert.equal(localStorage.length, 0);
+    await edit('Mijn laatste titel');
+    store.items[0] = { ...store.items[0], title: 'Ander venster', version: 3 };
+    await act(async () => root.render(editor(3)));
+    await click('Invoer herstellen');
+    assert.match(ui.container.querySelector('.pe-conflict')!.textContent!, /Ander venster/);
+    assert.equal(calls.length, 2);
+    assert.equal(localStorage.length, 1);
+    await click('Bewaren met mijn invoer');
+    assert.equal(calls[2].version, 3);
+    assert.equal(calls[2].title, 'Mijn laatste titel');
+    assert.equal(localStorage.length, 0);
   } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; ui.cleanup(); }
 });
